@@ -9,6 +9,7 @@ and Bypass.
 
 - Read tools: `room_list`, `room_read`, `room_search`, `room_members`. They return only this room's data.
 - `room_post` posts in a channel as the agent: author `agent`, the agent's name, an AI tag, and a `from #thread` link.
+  It can attach up to 5 images from the room's files by path (PNG, JPEG, GIF or WebP); text is optional then.
 - `agent_create` and `agent_edit` make and change agents, bounded by what the creating agent itself may do.
 - An agent's `delegates` list says which other agents it may hand work to.
 - A room can't connect to chat-lite's own MCP server (a confused deputy); Linear and Notion are one click in the catalog.
@@ -29,6 +30,9 @@ and Bypass.
   agent to build a strong one. The refusal names what is missing and says to ask a member.
 - **Each post has its own client id.** Rows in the web timeline are keyed by client id, so reusing the run id would
   collide on a second post. Retries are guarded separately: a post whose outcome is unknown is not repeated.
+- **A post's images are copies.** Each one is copied server side (S3 CopyObject, so the bytes never pass through the
+  Lambda) to an attachment key under `rooms/<room>/agent/`, so it shows inline like a member's upload and survives the
+  room file being edited or deleted. The run Lambda may write only that prefix under `rooms/`, never a member's upload.
 - **Known gaps, kept on purpose.** A helper gets tools by the parent model's privacy rule, not by intersecting with
   the caller's tools, so a DeepSeek parent's helper gets only web and images. An admin turning sandbox internet on
   mid-call applies from the next gate, not to a call already approved.

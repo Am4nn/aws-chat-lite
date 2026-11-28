@@ -73,6 +73,14 @@ describe("MessageRow", () => {
       row.innerHTML = html(post);
       expect(row.querySelector("a")!.textContent).toBe("from #4");
     });
+
+    it("shows its images inline as a member's, even with no text", () => {
+      const image = { key: "rooms/r/agent/u/cat.jpg", name: "cat.jpg", size: 2048, type: "image/jpeg", url: "https://files/cat.jpg" };
+      const row = document.createElement("div");
+      row.innerHTML = html({ ...post, text: "", attachments: [image] });
+      expect(row.querySelector("img")!.getAttribute("src")).toBe("https://files/cat.jpg");
+      expect(row.querySelector('a[aria-label="Open cat.jpg"]')).toBeTruthy();
+    });
   });
 
   it("outlines a bubble that mentions me, so it stands out from the plain ones", () =>

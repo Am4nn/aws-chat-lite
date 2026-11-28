@@ -92,4 +92,8 @@ describe("AGENT_BRIEF", () => {
     expect(AGENT_BRIEF).toContain("Act on a clear request without asking to confirm");
     expect(AGENT_BRIEF).toContain("first message in the thread is the asker's request");
   });
+
+  it("tells agents a post can carry images from the room's files, so a person sees the image rather than its path", () => {
+    expect(AGENT_BRIEF).toContain("room_post posts in a channel as you, with images from the room's files attached by path");
+  });
 });

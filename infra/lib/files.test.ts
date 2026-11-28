@@ -40,6 +40,18 @@ describe("files API", () => {
     expect(fnNamed("cl-local-run").props.Environment.Variables.FILES_BUCKET).toBeDefined();
   });
 
+  it("the run Lambda writes under rooms/ only to copy a room image onto an agent's post, and signs the post's links for the browser", () => {
+    const rights = Object.fromEntries(s3Statements("cl-local-run").flatMap((s: any) =>
+      [s.Resource].flat().map((r: any) => [r["Fn::Join"][1].at(-1), [s.Action].flat().sort()])));
+    expect(rights).toEqual({
+      "/workspaces/*": ["s3:DeleteObject", "s3:GetObject", "s3:PutObject"],
+      "/rooms/*/agent/*": ["s3:PutObject"],
+      "/rooms/*": ["s3:GetObject"],
+      "/generated/*": ["s3:GetObject", "s3:PutObject"],
+    });
+    expect(fnNamed("cl-local-run").props.Environment.Variables.S3_PUBLIC_ENDPOINT).toBe("http://localhost:4566");
+  });
+
   it("uploads nobody committed expire after a day", () => {
     const [bucket] = Object.values(template().findResources("AWS::S3::Bucket", { Properties: { BucketName: "cl-local-files" } })) as any[];
     expect(bucket.Properties.LifecycleConfiguration.Rules).toContainEqual(
