@@ -36,4 +36,9 @@ describe("scan-diff", () => {
     expect(scan("a.ts", [`mail jane.doe${"@"}gmail.com`]).output).toBe("a.ts:7: email address (value redacted)\n");
     expect(scan("a.ts", ["ops@example.com push@chat-lite.test noreply@anthropic.com"]).blocked).toBe(false);
   });
+
+  it("lets the site's public admin contact through, and only that address at the domain", () => {
+    expect(scan("web/app/page.tsx", ['const ADMIN_EMAIL = "admin@amanarya.com";']).blocked).toBe(false);
+    expect(scan("a.ts", [`mail other${"@"}amanarya.com`]).blocked).toBe(true);
+  });
 });
