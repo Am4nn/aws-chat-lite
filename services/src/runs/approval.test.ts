@@ -1,19 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunEvent } from "../threads/types.js";
-import { gateOf, requestApproval } from "./approval.js";
+import { gateOf, requestApproval, settleApproval } from "./approval.js";
 import type { RoutedRun } from "./steps.js";
 
 const fake = vi.hoisted(() => ({
   events: [] as RunEvent[], pushed: [] as unknown[], taint: [] as string[], archived: false, cancelled: [] as unknown[][], woken: [] as string[],
-  room: {} as Record<string, unknown>,
+  room: {} as Record<string, unknown>, audited: [] as unknown[],
 }));
 
 vi.mock("../approvals/repo.js", () => ({
   approvalsRepo: () => ({
     open: async (a: Record<string, unknown>) => ({ ...a, status: "pending" }),
     cancel: async (...args: unknown[]) => (fake.cancelled.push(args), "cb"),
+    settle: async () => ({ status: "approved", by: "bea", call: { id: "c1", name: "github_comment", input: {} }, title: "Comment?", requestedAt: "now" }),
   }),
 }));
+vi.mock("../audit/repo.js", () => ({ auditRepo: () => ({ record: async (_roomId: string, entry: unknown) => void fake.audited.push(entry) }) }));
 vi.mock("./repo.js", () => ({
   runsRepo: () => ({
     allEvents: async () => fake.events,
@@ -25,6 +27,7 @@ vi.mock("./repo.js", () => ({
       },
     }),
     markWaiting: async () => ({ thread: null }),
+    doneWaiting: async () => null,
   }),
 }));
 vi.mock("./notify.js", () => ({ notifyRun: async () => {} }));
@@ -65,6 +68,7 @@ beforeEach(() => {
   fake.cancelled = [];
   fake.woken = [];
   fake.room = {};
+  fake.audited = [];
 });
 
 describe("gateOf", () => {
@@ -155,5 +159,12 @@ describe("requestApproval", () => {
     await requestApproval(run, call, 3, gate, "cb");
     expect(fake.cancelled).toEqual([["RUN", 3, undefined]]);
     expect(fake.woken).toEqual(["cb"]);
+  });
+});
+
+describe("settleApproval", () => {
+  it("audits the decision in the name of the agent whose call it was", async () => {
+    await settleApproval({ ...run, agent: { name: "scout" } } as RoutedRun, 3);
+    expect(fake.audited).toEqual([expect.objectContaining({ kind: "approved", actor: "bea", tool: "github_comment", agent: "scout" })]);
   });
 });

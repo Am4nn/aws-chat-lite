@@ -93,7 +93,7 @@ export async function settleApproval(run: RoutedRun, step: number): Promise<Appr
     ?? await (await runs.eventWriter(run.runId, laneOf(run))).append({ type: "approval.settled", step, decision, by: item.by });
   await auditRepo().record(run.roomId, {
     id: `${run.runId}#${settled.seq}`, at: settled.at, actor: item.by ?? "agent", kind: decision, threadNumber: run.number,
-    tool: item.call.name, detail: item.title,
+    tool: item.call.name, detail: item.title, agent: run.agent.name,
   });
   const thread = await runs.doneWaiting(run, step, Date.now() - Date.parse(item.requestedAt));
   await notifyRun(run.roomId, thread, settled.seq);
