@@ -1,6 +1,7 @@
 export type Role = "owner" | "admin" | "member";
 
-export type Me = { userId: string; username: string; isCreator: boolean };
+/** `isAdmin`: in the app's `admins` group, which curates the global skill library. */
+export type Me = { userId: string; username: string; isCreator: boolean; isAdmin: boolean };
 
 /** `mentions`: how many times I was mentioned there since I last read, across its chats. */
 export type RoomSummary = { roomId: string; name: string; role: Role; mentions: number };

@@ -11,7 +11,7 @@ function sidebar(opts: { canManage?: boolean; activeChatId?: string } = {}) {
   const handlers = { onRename: vi.fn(), onArchive: vi.fn(), onMute: vi.fn(), onCollapse: vi.fn() };
   render(
     <Sidebar
-      chats={CHATS} me={{ userId: "u1", username: "aman", isCreator: true }} roomId="r1" canManage={opts.canManage ?? false}
+      chats={CHATS} me={{ userId: "u1", username: "aman", isCreator: true, isAdmin: false }} roomId="r1" canManage={opts.canManage ?? false}
       switcher={null} threads={null} budget={null} activeChatId={opts.activeChatId} newChatIds={new Set()}
       onPalette={() => {}} onNewChat={() => {}} onSignOut={() => {}} {...handlers}
     />,
