@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetFill, clockTime, dayKey, dayLabel, excerpt, fileSize, formatElapsed, formatStepCost, formatStepTime, formatTokens, formatUsd, formatWait, matchSnippet, resetsOn, shortWhen, timeAgo, typingText } from "./format";
+import { budgetFill, clockTime, dayKey, fullDateTime, dayLabel, excerpt, fileSize, formatElapsed, formatStepCost, formatStepTime, formatTokens, formatUsd, formatWait, matchSnippet, resetsOn, shortWhen, timeAgo, typingText } from "./format";
 
 describe("format", () => {
   it("formatElapsed", () => {
@@ -54,6 +54,9 @@ describe("times and days", () => {
   const now = Date.parse("2026-11-11T12:00:00Z");
   it("shows the clock time in the reader's zone", () => {
     expect(clockTime("2026-11-11T04:30:00Z", tz)).toBe("10:00 AM");
+  });
+  it("gives the full date and time in the reader's zone, for a hover", () => {
+    expect(fullDateTime("2026-11-10T19:00:00Z", tz)).toBe("Wednesday, November 11, 2026 at 12:30 AM");
   });
   it("keys days by the reader's calendar, not UTC", () => {
     expect(dayKey("2026-11-10T19:00:00Z", tz)).toBe("2026-11-11");

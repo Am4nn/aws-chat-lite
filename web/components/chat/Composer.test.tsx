@@ -90,6 +90,51 @@ describe("Composer dictation", () => {
   });
 });
 
+describe("Composer drafts", () => {
+  afterEach(() => sessionStorage.clear());
+
+  function inChat(draftKey: string, mode: ComposerMode = null) {
+    const onSend = vi.fn();
+    const view = render(
+      <Composer draftKey={draftKey} members={[]} meId="u1" mode={mode} onSend={onSend} onSaveEdit={() => {}} onModeChange={() => {}} onTyping={() => {}} />,
+    );
+    return { ...view, onSend, box: () => screen.getByRole("combobox") as HTMLTextAreaElement };
+  }
+
+  it("keeps unsent text per chat, so coming back to a chat finds it again", () => {
+    const first = inChat("c1");
+    fireEvent.change(first.box(), { target: { value: "half a thought", selectionStart: 14 } });
+    first.unmount();
+    const other = inChat("c2");
+    expect(other.box().value).toBe("");
+    other.unmount();
+    expect(inChat("c1").box().value).toBe("half a thought");
+  });
+
+  it("forgets the draft once it's sent", () => {
+    const first = inChat("c1");
+    fireEvent.change(first.box(), { target: { value: "ship it", selectionStart: 7 } });
+    fireEvent.keyDown(first.box(), { key: "Enter" });
+    expect(first.onSend).toHaveBeenCalledWith("ship it");
+    first.unmount();
+    expect(inChat("c1").box().value).toBe("");
+  });
+
+  it("keeps the draft, not the message being edited, while an edit borrows the box", () => {
+    const first = inChat("c1");
+    fireEvent.change(first.box(), { target: { value: "my draft", selectionStart: 8 } });
+    first.rerender(
+      <Composer
+        draftKey="c1" members={[]} meId="u1" mode={{ kind: "edit", message: { text: "old words", attachments: [] } as unknown as Message }}
+        onSend={() => {}} onSaveEdit={() => {}} onModeChange={() => {}} onTyping={() => {}}
+      />,
+    );
+    fireEvent.change(first.box(), { target: { value: "old words, fixed", selectionStart: 16 } });
+    first.unmount();
+    expect(inChat("c1").box().value).toBe("my draft");
+  });
+});
+
 describe("Composer tag insert", () => {
   function tagged(mode: ComposerMode = null) {
     const handle = createRef<ComposerHandle>();

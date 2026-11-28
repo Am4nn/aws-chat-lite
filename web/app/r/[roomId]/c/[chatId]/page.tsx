@@ -34,6 +34,7 @@ export default async function ChatPage({ params }: { params: Promise<{ roomId: s
       chatArchived={chat.archived}
       initial={history.messages}
       serverTimeZone={timeZone}
+      firstUnread={chat.unread > 0 ? chat.lastSeq - chat.unread + 1 : undefined}
     />
   );
 }

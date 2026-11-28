@@ -69,7 +69,7 @@ export async function mediaChecks(stamp: number, owner: Person, guest: Person) {
   const drew = await start("draw call:image_generate tools:0 words:3");
   await settled(drew.number);
   await open(A, threadUrl(drew.number));
-  const shown = await until(A, () => [...document.querySelectorAll('main img[alt^="images/"]')]
+  const shown = await until(A, () => [...document.querySelectorAll('main img[alt$="-fake.png"]')]
     .some((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0), undefined, 15_000);
   const files = (await bff(A, `/bff/api/rooms/${roomId}/files`)).body.files as { path: string }[];
   const saved = files.find((f) => /^images\/.+\.png$/.test(f.path));
@@ -170,9 +170,9 @@ export async function mediaChecks(stamp: number, owner: Person, guest: Person) {
   const composerFits = await noSideScroll(A);
   await A.keyboard.press("Escape");
   await open(A, threadUrl(drew.number));
-  await until(A, () => !!document.querySelector('main img[alt^="images/"]'));
+  await until(A, () => !!document.querySelector('main img[alt$="-fake.png"]'));
   const galleryFits = await noSideScroll(A) && await A.evaluate(() =>
-    [...document.querySelectorAll('main img[alt^="images/"]')].every((img) => img.getBoundingClientRect().right <= window.innerWidth));
+    [...document.querySelectorAll('main img[alt$="-fake.png"]')].every((img) => img.getBoundingClientRect().right <= window.innerWidth));
   check(composerFits && galleryFits, "at 390×844 the composer while dictating and the gallery fit with no side scroll");
   await A.setViewport({ width: 1440, height: 900 });
 }

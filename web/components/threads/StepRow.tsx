@@ -8,7 +8,7 @@ import { splitSyncLines, type RunItem } from "@/lib/client/run";
 import { useNow } from "@/lib/client/useNow";
 import { dur, easeOut, instant, spring } from "@/lib/motion";
 import { AgentAvatar } from "@/components/ui/AgentAvatar";
-import { GeneratedImage } from "./GeneratedImage";
+import { GeneratedImages } from "./GeneratedImage";
 import { HelperAnswer } from "./HelperAnswer";
 
 type Step = Extract<RunItem, { kind: "step" }>;
@@ -116,7 +116,7 @@ export function StepRow({ roomId, step, enter, nested = false }: { roomId: strin
                 {output || "No output."}
               </pre>
             )}
-            {step.image && <div className="mb-2 ml-10 mr-3"><GeneratedImage roomId={roomId} image={step.image} /></div>}
+            {step.image && <div className="mb-2 ml-10 mr-3"><GeneratedImages roomId={roomId} images={[step.image]} /></div>}
             {lines.map((line) => <p key={line} className="mb-1 ml-10 mr-3 break-words text-[12px] text-text-3">{line}</p>)}
           </motion.div>
         )}

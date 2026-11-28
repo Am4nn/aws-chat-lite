@@ -18,7 +18,7 @@ import { AgentAvatar, AiTag } from "@/components/ui/AgentAvatar";
 import { Spinner } from "@/components/ui/Spinner";
 import { AnswerText } from "./AnswerText";
 import { ApprovalCard } from "./ApprovalCard";
-import { GeneratedImage } from "./GeneratedImage";
+import { GeneratedImages } from "./GeneratedImage";
 import { ReadAloudButton } from "./ReadAloudButton";
 import { RunningArc, StepRow } from "./StepRow";
 
@@ -148,11 +148,7 @@ export function RunBlock({ roomId, runId, agent, answer, steers, pending, active
 
       {text && <AnswerText text={text} streaming={!stored && run.status === "running"} members={members} />}
 
-      {images.length > 0 && (
-        <div className="flex flex-wrap gap-3">
-          {images.map((image) => <GeneratedImage key={image.path} roomId={roomId} image={image} />)}
-        </div>
-      )}
+      {images.length > 0 && <GeneratedImages roomId={roomId} images={images} />}
 
       {status && status !== "done" && <Ending status={status} reason={stored?.reason ?? run.reason} />}
 

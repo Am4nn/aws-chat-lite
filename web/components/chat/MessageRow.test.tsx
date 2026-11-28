@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RoomAgentsContext } from "@/lib/client/agents";
 import type { Agent, Message, ThreadSummary } from "@/lib/types";
@@ -95,6 +95,12 @@ describe("MessageRow", () => {
     expect(bubble(mine)).toContain("bg-surface-3");
   });
 
+  it("names the full date and time on every time's hover", () => {
+    const titles = [...html(mine, { groupEnd: false }).matchAll(/<time[^>]*title="([^"]*)"/g), ...html(message).matchAll(/<time[^>]*title="([^"]*)"/g)];
+    expect(titles.map((t) => t[1])).toEqual(["Thursday, November 12, 2026 at 4:53 AM", "Thursday, November 12, 2026 at 4:53 AM"]);
+    expect(html(mine)).toMatch(/<time[^>]*title="Thursday, November 12, 2026 at 4:53 AM"/);
+  });
+
   it("gives the time under my group only to its last message", () => {
     expect(html(mine, { groupEnd: false })).not.toMatch(/<time[^>]*>4:53 AM</);
   });
@@ -141,6 +147,52 @@ describe("MessageRow", () => {
     expect(out).toContain("the new empty states");
     expect(out).toContain("lucide-corner-up-left");
     expect(out).not.toMatch(LEFT_BAR);
+  });
+});
+
+describe("MessageRow Copy", () => {
+  afterEach(cleanup);
+
+  it("copies the message's text and says so for a moment", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(
+      <MessageRow
+        rowKey="k" message={{ ...message, text: "**ship** it" }} status={undefined} ctx={ctx} actions={actions} groupStart groupEnd
+        enter={false} editing={false} active={false} onActivate={noop}
+      />,
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy text" })));
+    expect(writeText).toHaveBeenCalledWith("**ship** it");
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.getByRole("button", { name: "Copy text" })).toBeTruthy();
+    vi.useRealTimers();
+  });
+});
+
+describe("MessageRow toolbar", () => {
+  afterEach(cleanup);
+  const row = (c: RowContext, m: Message) => render(
+    <MessageRow rowKey="k" message={m} status={undefined} ctx={c} actions={actions} groupStart groupEnd enter={false} editing={false} active={false} onActivate={noop} />,
+  );
+
+  it("grows its buttons to a 32px hit area on touch screens", () => {
+    row(ctx, message);
+    for (const name of ["Add reaction", "Reply", "Copy text"]) {
+      expect(screen.getByRole("button", { name }).className).toContain("[@media(pointer:coarse)]:size-8");
+    }
+  });
+
+  it("offers only Copy in an archived chat", () => {
+
+    row({ ...ctx, readOnly: true }, message);
+
+    expect(screen.getAllByRole("button", { name: /./ }).map((b) => b.getAttribute("aria-label")).filter(Boolean)).toEqual(["Copy text"]);
+
+    expect(screen.getByRole("button", { name: "Copy text" }).tabIndex).toBe(0);
+
   });
 });
 

@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { memo, useContext, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { CircleAlert, CornerUpLeft, Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
+import { Check, CircleAlert, Copy, CornerUpLeft, Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
 import { RoomAgentsContext, useAgentNames } from "@/lib/client/agents";
-import { clockTime } from "@/lib/client/format";
+import { clockTime, fullDateTime } from "@/lib/client/format";
 import type { Mentionable } from "@/lib/client/mentions";
 import { canDelete, canEdit, mentionsMe, REACTION_NAMES, reactionLabel } from "@/lib/client/messageRules";
 import { useThreads } from "@/lib/client/ThreadsProvider";
@@ -18,6 +18,7 @@ import { AgentAvatar, AiTag } from "@/components/ui/AgentAvatar";
 import { Avatar } from "@/components/ui/Avatar";
 import { MessageAttachments } from "./Attachments";
 import { MessageText } from "./MessageText";
+import { useCopy } from "./useCopy";
 
 const EMOJI: Record<Reaction, string> = { thumbs: "👍", heart: "❤️", joy: "😂", tada: "🎉", eyes: "👀", check: "✅" };
 const REACTIONS = Object.keys(EMOJI) as Reaction[];
@@ -64,6 +65,7 @@ export const MessageRow = memo(function MessageRow({
 }: Props) {
   const reduced = useReducedMotion();
   const time = clockTime(m.createdAt, ctx.timeZone);
+  const when = fullDateTime(m.createdAt, ctx.timeZone);
   const mine = m.authorId === ctx.meId;
   // A schedule's card and an agent's post are the room's automation, not a person.
   const automated = m.authorId === "schedule" || !!m.agentPost;
@@ -73,7 +75,7 @@ export const MessageRow = memo(function MessageRow({
   const settled = !status;
   const quote = !m.deleted && m.replyTo;
   const hoverTime = (
-    <time dateTime={m.createdAt} title={time} className="block shrink-0 font-mono text-[10.5px] leading-5 text-text-3 opacity-0 transition-opacity group-hover:opacity-100">
+    <time dateTime={m.createdAt} title={when} className="block shrink-0 font-mono text-[10.5px] leading-5 text-text-3 opacity-0 transition-opacity group-hover:opacity-100">
       {time.split(" ")[0]}
     </time>
   );
@@ -145,7 +147,7 @@ export const MessageRow = memo(function MessageRow({
               {bubble}
             </div>
             {below}
-            {groupEnd && <time dateTime={m.createdAt} className="px-1 pt-0.5 font-mono text-[10.5px] text-text-3">{time}</time>}
+            {groupEnd && <time dateTime={m.createdAt} title={when} className="px-1 pt-0.5 font-mono text-[10.5px] text-text-3">{time}</time>}
           </div>
         )
         : (
@@ -163,7 +165,7 @@ export const MessageRow = memo(function MessageRow({
                       from #{byId(source.threadId)?.name ?? source.number}
                     </Link>
                   )}
-                  <time dateTime={m.createdAt} className="shrink-0 font-mono text-[11px] text-text-3">{time}</time>
+                  <time dateTime={m.createdAt} title={when} className="shrink-0 font-mono text-[11px] text-text-3">{time}</time>
                   {forMe && <span aria-label="Mentions you" title="Mentions you" className="font-mono text-[11px] font-semibold text-amber">@</span>}
                 </div>
               )}
@@ -172,7 +174,7 @@ export const MessageRow = memo(function MessageRow({
             </div>
           </div>
         )}
-      {settled && !m.deleted && !ctx.readOnly && <Toolbar message={m} ctx={ctx} actions={actions} pinned={active} />}
+      {settled && !m.deleted && (!ctx.readOnly || m.text) && <Toolbar message={m} ctx={ctx} actions={actions} pinned={active} />}
     </motion.div>
   );
 });
@@ -256,6 +258,7 @@ function Toolbar({ message: m, ctx, actions, pinned }: { message: Message; ctx: 
   const now = useNow(true, WINDOW_TICK_MS);
   const [picking, setPicking] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const { copied, copy } = useCopy();
   const ref = useRef<HTMLDivElement>(null);
   const smile = useRef<HTMLButtonElement>(null);
   const close = () => { setPicking(false); setConfirming(false); };
@@ -320,16 +323,25 @@ function Toolbar({ message: m, ctx, actions, pinned }: { message: Message; ctx: 
           </motion.div>
         )}
       </AnimatePresence>
-      <ToolButton ref={smile} first label="Add reaction" onClick={() => setPicking((p) => !p)} pressed={picking}><SmilePlus aria-hidden="true" size={15} /></ToolButton>
-      <ToolButton label="Reply" onClick={() => (started ? actions.replyInThread(started.threadId) : actions.reply(m))}><Reply aria-hidden="true" size={15} /></ToolButton>
-      {canEdit(m, ctx.meId, now) && <ToolButton label="Edit" onClick={() => actions.edit(m)}><Pencil aria-hidden="true" size={14} /></ToolButton>}
-      {canDelete(m, ctx.meId, ctx.role, now) && (confirming
+      {!ctx.readOnly && (
+        <>
+          <ToolButton ref={smile} first label="Add reaction" onClick={() => setPicking((p) => !p)} pressed={picking}><SmilePlus aria-hidden="true" size={15} /></ToolButton>
+          <ToolButton label="Reply" onClick={() => (started ? actions.replyInThread(started.threadId) : actions.reply(m))}><Reply aria-hidden="true" size={15} /></ToolButton>
+        </>
+      )}
+      {m.text && (
+        <ToolButton first={ctx.readOnly} label={copied ? "Copied" : "Copy text"} onClick={() => copy(m.text)}>
+          {copied ? <Check aria-hidden="true" size={14} className="text-lime" /> : <Copy aria-hidden="true" size={14} />}
+        </ToolButton>
+      )}
+      {!ctx.readOnly && canEdit(m, ctx.meId, now) && <ToolButton label="Edit" onClick={() => actions.edit(m)}><Pencil aria-hidden="true" size={14} /></ToolButton>}
+      {!ctx.readOnly && canDelete(m, ctx.meId, ctx.role, now) && (confirming
         ? (
           <button
             autoFocus
             tabIndex={-1}
             onClick={() => { close(); actions.remove(m); }}
-            className="h-7 rounded-lg px-2 text-[12.5px] font-medium text-danger transition-[background-color,scale] hover:bg-danger-wash focus-visible:bg-danger-wash active:scale-[0.96]"
+            className="h-7 [@media(pointer:coarse)]:h-8 rounded-lg px-2 text-[12.5px] font-medium text-danger transition-[background-color,scale] hover:bg-danger-wash focus-visible:bg-danger-wash active:scale-[0.96]"
           >
             Delete?
           </button>
@@ -350,7 +362,7 @@ function ToolButton({ ref, first = false, label, onClick, pressed, children }: {
       title={label}
       aria-pressed={pressed}
       onClick={onClick}
-      className={`grid size-7 place-items-center rounded-lg transition-[background,color,scale] hover:bg-surface-3 hover:text-text active:scale-90 ${pressed ? "bg-surface-3 text-text" : "text-text-2"}`}
+      className={`grid size-7 place-items-center [@media(pointer:coarse)]:size-8 rounded-lg transition-[background,color,scale] hover:bg-surface-3 hover:text-text active:scale-90 ${pressed ? "bg-surface-3 text-text" : "text-text-2"}`}
     >
       {children}
     </button>

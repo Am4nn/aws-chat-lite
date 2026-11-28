@@ -125,7 +125,7 @@ export function ThreadView({ roomId, initialThread, me, members, archived, initi
         ? <ArchivedNotice />
         : (
           <Composer
-            members={members} meId={me.userId} uploads={uploads} placeholder="Ask a follow-up…"
+            draftKey={threadId} members={members} meId={me.userId} uploads={uploads} placeholder="Ask a follow-up…"
             steering={running} stopping={stopping} onStop={stop}
             onSend={(text) => queue({ text, attachments: uploads.take(), model: pick })}
             pill={(

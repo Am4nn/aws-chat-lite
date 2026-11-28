@@ -50,4 +50,42 @@ describe("useBadges", () => {
     act(() => handlers["message.new"](mention("t1")));
     expect(result.current.threadMentions).toEqual({});
   });
+
+  describe("a message edited to add or drop a mention of me", () => {
+    const edited = (chatId: string, mentions: string[], seq = 3) => ({ message: { ...mention(chatId).message, seq, mentions } });
+    const counted = (result: { current: ReturnType<typeof useBadges> }, id: string) => result.current.chats.find((c) => c.chatId === id)?.mentions;
+
+    it("counts it once on a chat I'm not in, and takes it back when the mention is removed", () => {
+      const { result } = renderHook(() => useBadges({ view, rooms: ROOMS, meId: "u1", openChatIds: [] }));
+      act(() => handlers["message.updated"](edited("c2", ["u1"], 5)));
+      act(() => handlers["message.updated"](edited("c2", ["u1"], 5)));
+      expect(counted(result, "c2")).toBe(1);
+      act(() => handlers["message.updated"](edited("c2", [], 5)));
+      expect(counted(result, "c2")).toBe(0);
+      act(() => handlers["message.updated"](edited("c2", [], 5)));
+      expect(counted(result, "c2")).toBe(0);
+    });
+
+    it("counts it on a thread, and never goes below none", () => {
+      const { result } = renderHook(() => useBadges({ view, rooms: ROOMS, meId: "u1", openChatIds: [] }));
+      act(() => handlers["message.updated"](edited("t2", ["u1"])));
+      expect(result.current.threadMentions).toEqual({ t1: 2, t2: 1 });
+      act(() => handlers["message.updated"](edited("t2", [])));
+      expect(result.current.threadMentions).toEqual({ t1: 2 });
+    });
+
+    it("leaves a mention counted by a fetch alone when an unrelated edit arrives", () => {
+      const { result } = renderHook(() => useBadges({ view, rooms: ROOMS, meId: "u1", openChatIds: [] }));
+      act(() => handlers["message.updated"](edited("t1", [])));
+      expect(result.current.threadMentions).toEqual({ t1: 2 });
+    });
+
+    it("forgets what was counted once the chat is read", () => {
+      const { result } = renderHook(() => useBadges({ view, rooms: ROOMS, meId: "u1", openChatIds: [] }));
+      act(() => handlers["message.updated"](edited("c2", ["u1"], 5)));
+      act(() => handlers.read({ roomId: "r1", chatId: "c2", lastReadSeq: 9 }));
+      act(() => handlers["message.updated"](edited("c2", [], 5)));
+      expect(counted(result, "c2")).toBe(0);
+    });
+  });
 });

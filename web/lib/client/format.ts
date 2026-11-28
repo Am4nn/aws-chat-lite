@@ -84,6 +84,9 @@ export const TZ_COOKIE = "tz";
 export const clockTime = (iso: string, timeZone: string) =>
   new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone }).replace(/\u202f/g, " ");
 
+export const fullDateTime = (iso: string, timeZone: string) =>
+  new Date(iso).toLocaleString("en-US", { dateStyle: "full", timeStyle: "short", timeZone }).replace(/\u202f/g, " ");
+
 export function dayKey(iso: string | number, timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "2-digit", day: "2-digit", timeZone }).formatToParts(new Date(iso));
   const part = (type: string) => parts.find((p) => p.type === type)!.value;
