@@ -7,6 +7,8 @@ import { ImageViewer, isPlainClick } from "@/components/overlays/ImageViewer";
 
 /** Signed links last an hour; signing again a little sooner keeps the full-size link working in a thread left open. */
 const RESIGN_MS = 50 * 60_000;
+/** A deleted file can't come back by signing again, so this problem offers no retry. */
+const GONE = "This image is no longer in the room's files.";
 
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
@@ -53,7 +55,7 @@ function GeneratedImage({ roomId, image, onSigned, onOpen }: {
       bffOrNull<{ url: string }>(`/bff/api/rooms/${roomId}/files/download?path=${encodeURIComponent(image.path)}&inline=1`)
         .then((r) => {
           if (!current) return;
-          if (!r) return setProblem("This image is no longer in the room's files.");
+          if (!r) return setProblem(GONE);
           signed = true;
           setHref(r.url);
           onSigned(image.path, r.url);
@@ -86,7 +88,7 @@ function GeneratedImage({ roomId, image, onSigned, onOpen }: {
         {problem && (
           <div className="flex flex-col items-center gap-2 text-center text-[13px] text-text-3">
             <p>{problem}</p>
-            <button onClick={retry} className="rounded-md px-2 py-1 text-text-2 transition-[background-color,color,scale] hover:bg-surface-3 hover:text-text active:scale-95">Retry</button>
+            {problem !== GONE && <button onClick={retry} className="rounded-md px-2 py-1 text-text-2 transition-[background-color,color,scale] hover:bg-surface-3 hover:text-text active:scale-95">Retry</button>}
           </div>
         )}
       </div>

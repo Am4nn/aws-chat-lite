@@ -54,6 +54,13 @@ describe("GeneratedImage", () => {
     expect((await screen.findByRole("img")).getAttribute("src")).toBe("https://s3/fox.png?sig=2");
   });
 
+  it("offers no retry for a picture deleted from the room's files, since trying again can't bring it back", async () => {
+    signed.mockResolvedValue(null);
+    render(<GeneratedImages roomId="r1" images={[image]} />);
+    expect(await screen.findByText("This image is no longer in the room's files.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
   it("names a picture by its file, not its path", async () => {
     signed.mockResolvedValue({ url: "https://s3/fox.png?sig=1" });
     render(<GeneratedImages roomId="r1" images={[image]} />);
