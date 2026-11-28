@@ -4,7 +4,7 @@ import type { User } from "../lib/auth.js";
 import { generateImageStep, imageDeps } from "../images/step.js";
 import { sleep } from "../lib/sleep.js";
 import { mcpServerOf } from "../mcp/client/names.js";
-import type { TokenUsage } from "../models/catalog.js";
+import { modelInfo, type TokenUsage } from "../models/catalog.js";
 import { IMAGE_MODEL } from "../models/images.js";
 import type { ToolCall } from "../models/gateway.js";
 import { isPrivate, mcpTaint, mergeTaint, ROOM_TAINT, type TaintSource } from "../models/privacy.js";
@@ -18,6 +18,7 @@ import type { FilesSynced } from "../workspace/types.js";
 import { stepEvent } from "./context.js";
 import { notifyRun } from "./notify.js";
 import { runsRepo, type Run } from "./repo.js";
+import { readSkill, SKILL_READ, skillReadDetail } from "./skills.js";
 import { asksFirst, IMAGE_GATE, mayRun, runFakeLookup, runGate, SANDBOX_GATE, SANDBOX_TOOL, toolDetail, type Gated } from "./tools.js";
 import {
   auditTool, costOf, laneOf, limitsReached, models, recordCall, roomConnections, toolRoom, watchStop,
@@ -115,6 +116,11 @@ async function runRoomTool(run: RoutedRun, tool: Tool, call: ToolCall, { room, s
  */
 async function runCall(run: RoutedRun, call: ToolCall, offered: boolean, step: number, roomCall: RoomCall): Promise<Outcome> {
   if (!offered) return { ok: false, output: `Unknown tool ${call.name}.` };
+  if (call.name === SKILL_READ) {
+    const seen = await seenBy(run, roomCall.taint);
+    await auditTool(run, roomCall.started, call.name, skillReadDetail(call.input));
+    return readSkill(run.skills, call.input, { privateOk: modelInfo(run.model).privateOk && isPrivate(seen), kinds: run.agent.tools });
+  }
   const tool = findTool(call.name, roomCall.room);
   if (tool) return runRoomTool(run, tool, call, roomCall);
   const sandboxed = call.name === SANDBOX_TOOL.name;
@@ -144,7 +150,7 @@ export async function toolStep(
   const [events, writer, room] = await Promise.all([
     runs.allEvents(run.runId), runs.eventWriter(run.runId, laneOf(run)), roomConnections(run.roomId),
   ]);
-  const offered = mayRun(run.model, models().servedBy(run.model), call.name, room, run.agent.tools);
+  const offered = call.name === SKILL_READ ? run.skills.length > 0 : mayRun(run.model, models().servedBy(run.model), call.name, room, run.agent.tools);
   const gate = offered ? runGate(call.name) : undefined;
   const imaging = gate === IMAGE_GATE;
   // The run's cost after an image step: its usage events, an earlier attempt's charge included, plus this attempt's.
