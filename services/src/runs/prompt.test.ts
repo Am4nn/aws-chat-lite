@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BUILT_IN } from "../agents/model.js";
 import type { Agent, MemoryEntry } from "../threads/types.js";
-import { systemPrompt } from "./prompt.js";
+import { AGENT_BRIEF, systemPrompt } from "./prompt.js";
 import { agentCard } from "./tools.js";
 
 const reviewer: Agent = { ...BUILT_IN, agentId: "a1", name: "reviewer", instructions: "Review PRs.\nBe brief.", builtIn: false };
@@ -84,5 +84,12 @@ describe("systemPrompt", () => {
     expect(text).toContain("You lead: hand each of them its part with delegate, then answer once with what they found.");
     expect(prompt()).not.toContain("You lead");
     expect(prompt({ asked: [researcher], helperOf: "lead" })).not.toContain("You lead");
+  });
+});
+
+describe("AGENT_BRIEF", () => {
+  it("tells agents to act on a clear request and to read the thread's first message as the asker's", () => {
+    expect(AGENT_BRIEF).toContain("Act on a clear request without asking to confirm");
+    expect(AGENT_BRIEF).toContain("first message in the thread is the asker's request");
   });
 });

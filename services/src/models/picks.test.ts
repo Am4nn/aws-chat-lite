@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { modelIdOf, parsePick, parseRoute, resolvePick, routerInput } from "./picks.js";
+import { modelIdOf, parsePick, parseRoute, resolvePick, ROUTER_PROMPT, routerInput } from "./picks.js";
+
+describe("ROUTER_PROMPT", () => {
+  it("sends requests to act in the room to sonnet", () => expect(ROUTER_PROMPT).toMatch(/sonnet:[^.]*post, message or tag people/));
+});
 
 describe("parsePick", () => {
   it("accepts a known pick", () => expect(parsePick("opus", "aws")).toBe("opus"));
