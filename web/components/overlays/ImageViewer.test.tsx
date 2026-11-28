@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImageViewer, type ViewerImage } from "./ImageViewer";
 
@@ -11,6 +11,8 @@ const images: ViewerImage[] = [
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -77,19 +79,53 @@ describe("ImageViewer", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("downloads the image under its own name", async () => {
-    const fetched = vi.fn(async () => new Response(new Blob(["png"])));
+  it("keeps the keys working after a click on the picture, which focuses the dialog itself", () => {
+    const { dialog } = opened();
+    dialog.focus();
+    expect(document.activeElement).toBe(dialog);
+    fireEvent.keyDown(dialog, { key: "ArrowRight" });
+    expect(shown()).toBe(images[1].url);
+    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe([...dialog.querySelectorAll("button")].at(-1));
+    dialog.focus();
+    fireEvent.keyDown(dialog, { key: "Tab" });
+    expect(document.activeElement).toBe(dialog.querySelector("button"));
+  });
+
+  it("keeps a tap inside from reaching the message row it was opened from", () => {
+    const onPointerUp = vi.fn();
+    render(<div onPointerUp={onPointerUp}><ImageViewer images={images} start={0} onClose={() => {}} /></div>);
+    fireEvent.pointerUp(screen.getByRole("img"));
+    expect(onPointerUp).not.toHaveBeenCalled();
+  });
+
+  it("keeps the picture on screen when its link is signed again, and shows the newest link on the next step", () => {
+    const resigned = images.map((i) => ({ ...i, url: i.url!.replace("sig=1", "sig=2") }));
+    const { rerender } = render(<ImageViewer images={images} start={0} onClose={() => {}} />);
+    rerender(<ImageViewer images={resigned} start={0} onClose={() => {}} />);
+    expect(shown()).toBe(images[0].url);
+    fireEvent.click(screen.getByRole("button", { name: "Next image" }));
+    expect(shown()).toBe(resigned[1].url);
+  });
+
+  it("downloads a fresh copy under the image's own name, and frees it only once the save has started", async () => {
+    vi.useFakeTimers();
+    const fetched = vi.fn(async () => ({ ok: true, blob: async () => new Blob(["png"]) }));
     vi.stubGlobal("fetch", fetched);
     URL.createObjectURL = vi.fn(() => "blob:local");
     URL.revokeObjectURL = vi.fn();
-    const saved = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      expect(this.download).toBe("a.png");
-      expect(this.href).toBe("blob:local");
+    const saved = new Promise<HTMLAnchorElement>((resolve) => {
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { resolve(this); });
     });
     opened();
     fireEvent.click(screen.getByRole("button", { name: "Download" }));
-    await waitFor(() => expect(saved).toHaveBeenCalled());
-    expect(fetched).toHaveBeenCalledWith(images[0].url);
-    saved.mockRestore();
+    const link = await saved;
+    expect(link.download).toBe("a.png");
+    expect(link.href).toBe("blob:local");
+    // The preview's <img> loaded this link without CORS; a cached copy of that answer would fail this CORS read.
+    expect(fetched).toHaveBeenCalledWith(images[0].url, { cache: "no-store" });
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:local");
   });
 });
