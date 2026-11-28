@@ -50,8 +50,11 @@ async function resubscribe(event) {
   await api("/bff/api/me/push", { method: "PUT", body: JSON.stringify(subscription.toJSON()) });
 }
 
+// The API sends the key base64url; it goes to subscribe as bytes, as the app sends it, since not every browser takes
+// the string.
 async function serverKey() {
-  return (await (await api("/bff/api/push/key")).json()).publicKey;
+  const { publicKey } = await (await api("/bff/api/push/key")).json();
+  return Uint8Array.from(atob(publicKey.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 }
 
 // The worker often runs with no tab open, after the ID token has expired, so a call refreshes it once, as the app does.
