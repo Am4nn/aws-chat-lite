@@ -36,6 +36,8 @@ export type Run = {
   steps: number;
   costMicros: number;
   stopRequestedBy?: string;
+  /** The stopper's user id, so the run's end can skip telling them. */
+  stopRequestedById?: string;
   answerSeq?: number;
   /** Set while the run waits on the approval for this step. */
   waitingStep?: number;
@@ -248,11 +250,11 @@ export function runsRepo() {
     },
 
     /** Asks a running run to stop. Returns the run as flagged, or undefined when it is no longer running. */
-    async flagStop(runId: string, username: string): Promise<Run | undefined> {
+    async flagStop(runId: string, by: { userId: string; username: string }): Promise<Run | undefined> {
       try {
         const { Attributes } = await db.send(new UpdateCommand({
-          TableName, Key: runKey(runId), UpdateExpression: "SET stopRequestedBy = :by", ConditionExpression: "#status = :running",
-          ExpressionAttributeNames: { "#status": "status" }, ExpressionAttributeValues: { ":by": username, ":running": "running" },
+          TableName, Key: runKey(runId), UpdateExpression: "SET stopRequestedBy = :by, stopRequestedById = :id", ConditionExpression: "#status = :running",
+          ExpressionAttributeNames: { "#status": "status" }, ExpressionAttributeValues: { ":by": by.username, ":id": by.userId, ":running": "running" },
           ReturnValues: "ALL_NEW",
         }));
         return withoutKeys<Run>(Attributes!);

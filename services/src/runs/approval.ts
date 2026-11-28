@@ -74,7 +74,7 @@ export async function requestApproval(
   const { thread, stopRequestedBy } = await runs.markWaiting(run, { step, title, expiresAt }, deadAt);
   await notifyRun(run.roomId, thread, requested.seq);
   if (!logged) {
-    const userIds = (await threadsRepo().participants(run.threadId)).map((p) => p.userId);
+    const userIds = await threadsRepo().participants(run.roomId, run.number);
     await enqueuePush({ kind: "approval", roomId: run.roomId, threadId: run.threadId, number: run.number, runId: run.runId, step, title, userIds });
   }
   const archived = !stopRequestedBy && (await budgetRepo().withArchived(run.roomId, new Date())).archived;

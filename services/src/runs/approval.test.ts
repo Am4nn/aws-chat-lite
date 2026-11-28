@@ -31,7 +31,7 @@ vi.mock("./notify.js", () => ({ notifyRun: async () => {} }));
 vi.mock("../threads/repo.js", () => ({
   threadsRepo: () => ({
     threadById: async () => ({ taint: fake.taint }),
-    participants: async () => [{ userId: "u-aman", username: "aman" }, { userId: "u-bea", username: "bea" }],
+    participants: async (roomId: string, number: number) => (roomId === "R" && number === 7 ? ["u-aman", "u-bea"] : []),
   }),
 }));
 vi.mock("./steps.js", async (actual) => ({

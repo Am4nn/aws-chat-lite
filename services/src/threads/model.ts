@@ -65,7 +65,7 @@ export function isArchived(t: { status: ThreadStatus; lastActivityAt: string }, 
  * stored without an agent is answered by the built-in `@agent`.
  */
 export function summary(
-  { pk: _pk, sk: _sk, activeRunId: _run, named: _named, from: _from, taint, ...rest }: Record<string, unknown>, nowMs: number,
+  { pk: _pk, sk: _sk, activeRunId: _run, named: _named, from: _from, participants: _people, taint, ...rest }: Record<string, unknown>, nowMs: number,
 ): ThreadSummary {
   let thread = rest as Omit<ThreadSummary, "archived" | "taint">;
   if ((thread.status === "running" || thread.status === "waiting") && nowMs > Date.parse(thread.deadAt ?? "")) {

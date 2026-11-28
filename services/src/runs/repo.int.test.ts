@@ -164,7 +164,7 @@ describe("runs repo on Floci", () => {
   it("requestStop: any member flags the running run; an idle thread has nothing to stop", async () => {
     const { owner, roomId, thread, run } = await runningThread();
     expect(await requestStop(owner, roomId, thread.threadId)).toEqual({ runId: run.runId });
-    expect(await runs.getRun(run.runId)).toMatchObject({ stopRequestedBy: "owner" });
+    expect(await runs.getRun(run.runId)).toMatchObject({ stopRequestedBy: "owner", stopRequestedById: owner.userId });
 
     const idle = await threadsRepo().createThread(owner, roomId, { text: "idle", clientId: `k${++clients}` });
     await expect(requestStop(owner, roomId, idle.thread.threadId)).rejects.toThrow(new Conflict("Nothing is running."));
@@ -286,6 +286,19 @@ describe("startOrSteer: the model pick and the thread's taint, on Floci", () => 
     const withFile = await threadsRepo().createThread(owner, roomId, { text: "go tools:0", clientId: `k${++clients}` });
     const { runId: fileRun } = await startOrSteer(owner, roomId, withFile.thread.threadId, { ...withFile.message, attachments: [file] });
     expect(await runs.getRun(fileRun)).toMatchObject({ pick: "auto", pickBy: "default" });
+  });
+
+  it("each person whose message reaches the agent joins the thread's participants, beside its starter; a schedule doesn't", async () => {
+    const { owner, roomId, thread, run } = await runningThread();
+    const bea = user("bea");
+    // A thread from before the set was kept.
+    await docClient().send(new UpdateCommand({
+      TableName: tableName(), Key: { pk: `ROOM#${roomId}`, sk: threadSk(thread.number) }, UpdateExpression: "REMOVE participants",
+    }));
+    const steer = await chatRepo().send(owner, { roomId, chatId: thread.threadId, clientId: `k${++clients}`, text: "and this" });
+    expect(await startOrSteer(bea, roomId, thread.threadId, steer)).toEqual({ runId: run.runId, started: false });
+    await startOrSteer({ userId: "schedule", username: "schedule" }, roomId, thread.threadId, steer);
+    expect(new Set(await threadsRepo().participants(roomId, thread.number))).toEqual(new Set([owner.userId, bea.userId]));
   });
 
   it("a steer with a file makes the running thread private and leaves the run's pick as it was", async () => {

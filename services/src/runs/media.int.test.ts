@@ -128,13 +128,17 @@ describe("images and pushes, on Floci", { timeout: 60_000 }, () => {
     expect(await pushedTo(at.aman.userId)).toMatchObject([{ title: "bea mentioned you in #general", body: "Media: @aman hi" }]);
   });
 
-  it("an approval reaches every member of the room", async () => {
+  it("an approval reaches the thread's people, not the rest of the room", async () => {
     const at = await room();
     const { thread, runId } = await startRun("go call:github_comment", at);
-    const [aman, bea] = await Promise.all([pushedTo(at.aman.userId), pushedTo(at.bea.userId)]);
     const named = (await threadsRepo().threadById(at.roomId, thread.threadId))!.name;
-    expect([aman, bea].map((notes) => notes.map((n) => n.title))).toEqual([[`#${named} needs approval`], [`#${named} needs approval`]]);
+    expect((await pushedTo(at.aman.userId)).map((n) => n.title)).toEqual([`#${named} needs approval`]);
     await requestStop(at.aman, at.roomId, thread.threadId);
     await finished(runId);
+    const toBea = await queryAll({
+      KeyConditionExpression: "pk = :p AND begins_with(sk, :s)", ConsistentRead: true,
+      ExpressionAttributeValues: { ":p": `USER#${at.bea.userId}`, ":s": "PUSHED#" },
+    });
+    expect(toBea).toEqual([]);
   });
 });

@@ -3,7 +3,7 @@ import { GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dy
 import { BUILT_IN } from "../agents/model.js";
 import type { User } from "../lib/auth.js";
 import { bestEffort } from "../lib/best-effort.js";
-import { conditionFailed, docClient, failedAt, queryAll, tableName } from "../lib/db.js";
+import { conditionFailed, docClient, failedAt, tableName } from "../lib/db.js";
 import { Conflict, NotFound } from "../lib/errors.js";
 import { requireMember } from "../rooms/membership.js";
 import { byPerson, type Message } from "../chat/model.js";
@@ -106,6 +106,8 @@ export function threadsRepo() {
       const base = {
         ...threadKey(roomId, number), roomId, threadId, number, agentId: input.agentId ?? BUILT_IN.agentId, status: "idle", rev: 1,
         steps: 0, costMicros: 0, createdBy: user.userId, lastActivityAt: new Date().toISOString(), ...(input.from && { from: input.from }),
+        // The starter counts from the start, even when the first run fails to start and someone else's message starts one.
+        ...(byPerson({ authorId: user.userId }) && { participants: new Set([user.userId]) }),
       };
       const names = [...(input.name ? uniqueCandidates(input.name).filter((n) => !isNumberedName(n)) : []), numbered];
       let item: Item | undefined;
@@ -188,17 +190,16 @@ export function threadsRepo() {
     },
 
     /**
-     * Every person who wrote in the thread, its starter first (they wrote its first message, unless a schedule did),
-     * from its messages' authors.
+     * The user ids of the people who wrote in the thread: its starter and everyone whose message went to its agent,
+     * kept on the thread item. A thread from before that set was kept falls back to its starter.
      */
-    async participants(threadId: string): Promise<{ userId: string; username: string }[]> {
-      const authors = await queryAll({
-        KeyConditionExpression: "pk = :p AND begins_with(sk, :m)", ExpressionAttributeValues: { ":p": `CHAT#${threadId}`, ":m": "MSG#" },
-        ProjectionExpression: "authorId, authorName",
-      });
-      const people = authors.map((a) => ({ authorId: String(a.authorId), authorName: String(a.authorName) })).filter(byPerson);
-      const names = new Map(people.map((a) => [a.authorId, a.authorName]));
-      return [...names].map(([userId, username]) => ({ userId, username }));
+    async participants(roomId: string, number: number): Promise<string[]> {
+      const { Item } = await db.send(new GetCommand({
+        TableName, Key: threadKey(roomId, number), ConsistentRead: true, ProjectionExpression: "participants, createdBy",
+      }));
+      if (!Item) return [];
+      const ids = Item.participants ? [...(Item.participants as Set<string>)] : [String(Item.createdBy)];
+      return ids.filter((authorId) => byPerson({ authorId }));
     },
 
     async threadById(roomId: string, threadId: string): Promise<ThreadSummary | null> {

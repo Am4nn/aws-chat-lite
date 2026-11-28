@@ -24,7 +24,7 @@ vi.mock("./repo.js", () => ({
 vi.mock("../threads/repo.js", () => ({
   threadsRepo: () => ({
     threadById: async () => undefined,
-    participants: async () => [{ userId: "u-aman", username: "aman" }, { userId: "u-bea", username: "bea" }],
+    participants: async (roomId: string, number: number) => (roomId === "R" && number === 7 ? ["u-aman", "u-bea"] : []),
   }),
 }));
 vi.mock("../workspace/session.js", () => ({ closeSandbox: async () => {} }));
@@ -61,11 +61,11 @@ describe("finishRun", () => {
   });
 
   it("tells them who stopped the run, except the one who stopped it", async () => {
-    fake.stored = { stopRequestedBy: "bea" };
+    fake.stored = { stopRequestedBy: "bea", stopRequestedById: "u-bea" };
     await finishRun(run, { status: "stopped", reason: "Stopped by bea." }, opts);
     expect(fake.pushed).toMatchObject([{ status: "stopped", stoppedBy: "bea", userIds: ["u-aman"] }]);
     fake.pushed = [];
-    fake.stored = { stopRequestedBy: "aman" };
+    fake.stored = { stopRequestedBy: "aman", stopRequestedById: "u-aman" };
     await finishRun(run, { status: "stopped", reason: "Stopped by aman." }, opts);
     expect(fake.pushed).toMatchObject([{ stoppedBy: "aman", userIds: ["u-bea"] }]);
   });

@@ -95,16 +95,15 @@ describe("threads repo on Floci", () => {
     expect(await threads.threadByTag(roomId, { number: 9 })).toBeNull();
   });
 
-  it("a thread's participants are its starter and everyone else who wrote in it", async () => {
+  it("a thread's participants start as its starter, and a schedule's thread has none", async () => {
     const { owner, roomId } = await room();
-    const bea = user("bea");
-    await rooms.acceptInvite((await rooms.rotateInvite(roomId, owner.userId)).code, bea);
     const { thread } = await start(owner, roomId);
-    await chatRepo().send(bea, { roomId, chatId: thread.threadId, clientId: `k${++clients}`, text: "and this" });
-    await chatRepo().send(owner, { roomId, chatId: thread.threadId, clientId: `k${++clients}`, text: "thanks" });
-    expect(await threads.participants(thread.threadId)).toEqual([
-      { userId: owner.userId, username: "owner" }, { userId: bea.userId, username: "bea" },
-    ]);
+    expect(await threads.participants(roomId, thread.number)).toEqual([owner.userId]);
+    const schedule = { userId: "schedule", username: "schedule" };
+    const fired = await threads.createThread(schedule, roomId, {
+      text: "daily digest", clientId: `k${++clients}`, admitted: { text: "daily digest", attachments: [] }, system: true,
+    });
+    expect(await threads.participants(roomId, fired.thread.number)).toEqual([]);
   });
 
   it("threadById refuses a thread from another room", async () => {

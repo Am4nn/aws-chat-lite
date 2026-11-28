@@ -8,7 +8,7 @@ import type { User } from "../lib/auth.js";
 import { docClient, failedAt, setFields, tableName, transactWrite, type TransactItem } from "../lib/db.js";
 import { NotFound } from "../lib/errors.js";
 import { roomMetaKey, runKey, threadKey } from "../lib/keys.js";
-import type { Message } from "../chat/model.js";
+import { byPerson, type Message } from "../chat/model.js";
 import type { ModelPick } from "../models/catalog.js";
 import { resolvePick } from "../models/picks.js";
 import { mergeTaint, messageTaint, type TaintSource } from "../models/privacy.js";
@@ -34,15 +34,20 @@ export async function roomDefaultModel(roomId: string): Promise<ModelPick> {
 }
 
 /**
- * The thread's ADD clause: its rev, and the message's taint when it has any. The taint is a string set, so adding to
- * it never drops a source another write added, and a thread that went private stays private.
+ * The thread's ADD clause: its rev, the message's taint when it has any, and the thread's people. The taint and the
+ * people are string sets, so adding to them never drops what another write added, and a thread that went private
+ * stays private. Every person's message to the agent passes through here, so recording its author in this same write
+ * keeps the thread's participants without an extra write or reading the thread's messages back. The starter is added
+ * too, so a thread from before the set was kept doesn't lose them once it has one.
  */
-function threadAdds(taint: TaintSource[]) {
+function threadAdds(taint: TaintSource[], people: string[]) {
   const tainted = taint.length > 0;
+  const persons = people.filter((authorId) => byPerson({ authorId }));
+  const named = persons.length > 0;
   return {
-    clause: `ADD #rev :one${tainted ? ", #taint :taint" : ""}`,
-    names: { "#rev": "rev", ...(tainted && { "#taint": "taint" }) },
-    values: { ":one": 1, ...(tainted && { ":taint": new Set(taint) }) },
+    clause: `ADD #rev :one${tainted ? ", #taint :taint" : ""}${named ? ", #people :people" : ""}`,
+    names: { "#rev": "rev", ...(tainted && { "#taint": "taint" }), ...(named && { "#people": "participants" }) },
+    values: { ":one": 1, ...(tainted && { ":taint": new Set(taint) }), ...(named && { ":people": new Set(persons) }) },
   };
 }
 
@@ -87,7 +92,7 @@ export async function startOrSteer(
   if (!thread) throw new NotFound("Thread not found.");
   const agent = agentOrDefault(await agentsRepo().byId(roomId, thread.agentId));
   const taint = messageTaint(message);
-  const adds = threadAdds(taint);
+  const adds = threadAdds(taint, [user.userId, thread.createdBy]);
   const chosen = resolvePick(pick, agent.model === "room" ? roomDefault : agent.model, mergeTaint(thread.taint, taint));
   const key = threadKey(roomId, thread.number);
   const now = new Date();
