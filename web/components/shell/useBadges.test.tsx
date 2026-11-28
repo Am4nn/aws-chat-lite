@@ -4,11 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import type { Chat, RoomView } from "@/lib/types";
 import { useBadges } from "./useBadges";
 
-vi.mock("@/lib/client/LiveProvider", () => ({ useLiveEvent: () => {} }));
+const handlers: Record<string, (e: unknown) => void> = {};
+vi.mock("@/lib/client/LiveProvider", () => ({ useLiveEvent: (type: string, fn: (e: unknown) => void) => { handlers[type] = fn; } }));
 
 const chat = (chatId: string, unread: number): Chat => ({ chatId, name: chatId, lastSeq: 0, unread, mentions: 0, muted: false, archived: false });
 const ROOMS: never[] = [];
-const view = { room: { roomId: "r1" }, chats: [chat("c1", 0), chat("c2", 4), chat("c3", 2)] } as unknown as RoomView;
+const view = { room: { roomId: "r1" }, chats: [chat("c1", 0), chat("c2", 4), chat("c3", 2)], threadMentions: { t1: 2 } } as unknown as RoomView;
+const mention = (chatId: string) => ({ message: { roomId: "r1", chatId, seq: 3, authorId: "u2", mentions: ["u1"], everyone: false } });
 
 describe("useBadges", () => {
   it("holds no count on the open chat, nor on the one a tap is opening", () => {
@@ -22,5 +24,24 @@ describe("useBadges", () => {
     expect(result.current.chats.find((c) => c.chatId === "c3")?.archived).toBe(true);
     act(() => result.current.setArchived("c3", false));
     expect(result.current.chats.find((c) => c.chatId === "c3")?.archived).toBe(false);
+  });
+
+  it("counts a thread's mentions until it is read, and the room has mentions meanwhile", () => {
+    const { result } = renderHook(() => useBadges({ view, rooms: ROOMS, meId: "u1", openChatIds: [] }));
+    expect(result.current.threadMentions).toEqual({ t1: 2 });
+    expect(result.current.hasMentions("r1")).toBe(true);
+    act(() => handlers["message.new"](mention("t2")));
+    expect(result.current.threadMentions).toEqual({ t1: 2, t2: 1 });
+    act(() => handlers.read({ roomId: "r1", chatId: "t1", lastReadSeq: 9 }));
+    act(() => handlers.read({ roomId: "r1", chatId: "t2", lastReadSeq: 9 }));
+    expect(result.current.threadMentions).toEqual({});
+    expect(result.current.hasMentions("r1")).toBe(false);
+  });
+
+  it("holds no mention on the thread that is open", () => {
+    const { result } = renderHook(() => useBadges({ view, rooms: ROOMS, meId: "u1", openChatIds: ["t1"] }));
+    expect(result.current.threadMentions).toEqual({});
+    act(() => handlers["message.new"](mention("t1")));
+    expect(result.current.threadMentions).toEqual({});
   });
 });

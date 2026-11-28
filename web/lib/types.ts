@@ -21,6 +21,8 @@ export type RoomView = {
   chats: Chat[];
   members: Member[];
   threads: ThreadSummary[];
+  /** My unread mentions per thread, for the threads that have any. */
+  threadMentions: Record<string, number>;
   budget: Budget;
   defaultModel: ModelPick;
   models: ModelOption[];

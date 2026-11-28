@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Hash, Paperclip } from "lucide-react";
 import { errorText } from "@/lib/client/bff";
 import { excerpt } from "@/lib/client/format";
-import { useLive, useLiveStatus } from "@/lib/client/LiveProvider";
+import { useLive } from "@/lib/client/LiveProvider";
 import { canEditLast, withReaction } from "@/lib/client/messageRules";
 import { useModelPick } from "@/lib/client/ModelsProvider";
 import { useThreads } from "@/lib/client/ThreadsProvider";
@@ -22,16 +22,9 @@ import { ModelPill } from "./ModelPill";
 import type { Row, RowActions, RowContext } from "./MessageRow";
 import { TypingLine } from "./TypingLine";
 import { useChatTimeline } from "./useChatTimeline";
+import { useMarkRead } from "./useMarkRead";
 import { useOutbox } from "./useOutbox";
 import { useUploads } from "./useUploads";
-
-const READ_DEBOUNCE_MS = 1000;
-const READ_RETRY_MS = 5000;
-
-const subscribeVisibility = (fn: () => void) => {
-  document.addEventListener("visibilitychange", fn);
-  return () => document.removeEventListener("visibilitychange", fn);
-};
 
 /** `archived`: the room is; `chatArchived`: only this chat is. Either makes the chat read-only. */
 type Props = {
@@ -42,7 +35,6 @@ type Props = {
 export function ChatView({ roomId, chatId, chatName, roomName, me, role, members, archived, chatArchived, initial, serverTimeZone }: Props) {
   const readOnly = archived || chatArchived;
   const live = useLive();
-  const status = useLiveStatus();
   const toast = useToast();
   const reduced = useReducedMotion();
   const timeZone = useTimeZone(serverTimeZone);
@@ -58,7 +50,6 @@ export function ChatView({ roomId, chatId, chatName, roomName, me, role, members
   const threadsNow = useRef(byId);
   useEffect(() => { threadsNow.current = byId; }, [byId]);
   const [dragging, setDragging] = useState(false);
-  const visible = useSyncExternalStore(subscribeVisibility, () => document.visibilityState === "visible", () => true);
 
   // `?m=<seq>` (a search result) jumps to that message. It is dropped from the address afterwards, so clicking the
   // same result again is a real change that jumps again, and a reload opens at the newest messages.
@@ -69,19 +60,7 @@ export function ChatView({ roomId, chatId, chatName, roomName, me, role, members
     window.history.replaceState(null, "", window.location.pathname);
   }, [target, jumpTo]);
 
-  // Only a confirmed read counts, so one sent before the socket opened (or lost in a drop) is sent again once it's up,
-  // and a refused or timed-out one is tried again after a pause rather than waiting for the next message.
-  const lastRead = useRef(0);
-  const [readFailures, setReadFailures] = useState(0);
-  const newest = newestSeq(timeline);
-  useEffect(() => {
-    if (status !== "open" || !chat.pinned || hasNewer || !visible || newest <= lastRead.current) return;
-    const timer = setTimeout(() => {
-      live.request("read", { roomId, chatId, seq: newest })
-        .then(() => { lastRead.current = Math.max(lastRead.current, newest); }, () => setReadFailures((n) => n + 1));
-    }, readFailures ? READ_RETRY_MS : READ_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [status, chat.pinned, hasNewer, visible, newest, live, roomId, chatId, readFailures]);
+  useMarkRead({ roomId, chatId, newest: newestSeq(timeline), atNewest: chat.pinned && !hasNewer });
 
   function send(text: string) {
     if (hasNewer) void showLatest();
