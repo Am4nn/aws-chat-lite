@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useParams } from "next/navigation";
 import { ArrowUp, Paperclip, Square } from "lucide-react";
 import { RoomAgentsContext } from "@/lib/client/agents";
+import { readDraft, saveDraft } from "@/lib/client/drafts";
 import { mentionOptions, mentionQuery, type Mentionable, type MentionOption } from "@/lib/client/mentions";
 import { onlyThreadTags, RoomTagsContext, tagOptions } from "@/lib/client/roomTags";
 import { useEscape } from "@/lib/client/useEscape";
@@ -43,13 +44,14 @@ function withWords(text: string, caret: number, words: string) {
 }
 
 /**
+ * `draftKey`: the chat or thread whose unsent text the box keeps while you're elsewhere.
  * `mode`: reply or edit, where the view offers them (`onModeChange`); ArrowUp in an empty box edits
  * my last message when `onEditLast` finds one. `uploads`: absent where files can't be sent, which hides the paperclip.
  * `steering`: an agent is running here, so a message steers it, and Stop (`onStop`) sits beside Send. `pill`: the model
  * choice, left of Send.
  */
 type Props = {
-  ref?: Ref<ComposerHandle>; members: Mentionable[]; meId: string; mode?: ComposerMode;
+  ref?: Ref<ComposerHandle>; draftKey?: string; members: Mentionable[]; meId: string; mode?: ComposerMode;
   uploads?: ReturnType<typeof useUploads>; placeholder?: string; steering?: boolean; stopping?: boolean; pill?: ReactNode;
   /** In a people chat a `#tag` sends the message into that thread, so a message that is only a tag is held back. */
   routesTags?: boolean;
@@ -58,7 +60,7 @@ type Props = {
 };
 
 export function Composer({
-  ref, members, meId, mode = null, uploads, placeholder = "Message", steering = false, stopping = false, pill, routesTags = false,
+  ref, draftKey, members, meId, mode = null, uploads, placeholder = "Message", steering = false, stopping = false, pill, routesTags = false,
   onModeChange, onSend, onSaveEdit, onEditLast, onTyping, onStop,
 }: Props) {
   const reduced = useReducedMotion();
@@ -118,6 +120,15 @@ export function Composer({
     : tags ? tagOptions(query.query, tags) : [];
 
   const editing = mode?.kind === "edit" ? mode.message : undefined;
+  // The draft comes back after mount, not in the first render, which must match the server's (it has no sessionStorage).
+  const restored = useRef(false);
+  const unsent = editing ? draft : text;
+  useEffect(() => {
+    if (!draftKey) return;
+    if (restored.current) return saveDraft(draftKey, unsent);
+    restored.current = true;
+    setText(readDraft(draftKey));
+  }, [draftKey, unsent]);
   const trimmed = text.trim();
   const bareTag = routesTags && !editing && !uploads?.uploads.length && !!tags && onlyThreadTags(trimmed, tags);
   const canSubmit = trimmed.length <= MAX_TEXT && !uploads?.busy && !dictating && !bareTag &&

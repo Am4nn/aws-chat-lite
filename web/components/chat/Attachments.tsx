@@ -7,6 +7,7 @@ import { fileSize } from "@/lib/client/format";
 import { isInlineImage } from "@/lib/client/uploads";
 import { dur, easeOut, instant } from "@/lib/motion";
 import type { Attachment } from "@/lib/types";
+import { ImageViewer, isPlainClick } from "@/components/overlays/ImageViewer";
 import { Spinner } from "@/components/ui/Spinner";
 import type { Upload } from "./useUploads";
 
@@ -14,13 +15,19 @@ const PREVIEW = { width: 320, height: 240 };
 
 /** Images preview inline; everything else is a download card. A message not yet sent shows local previews, which never expire. */
 export function MessageAttachments({ attachments, onExpired }: { attachments: Attachment[]; onExpired?: () => void }) {
+  const [viewing, setViewing] = useState<number | null>(null);
   if (!attachments.length) return null;
   const images = attachments.filter((a) => isInlineImage(a.type));
   const files = attachments.filter((a) => !isInlineImage(a.type));
   return (
     <div className="mt-1.5 flex flex-col gap-2">
-      {images.length > 0 && <div className="flex flex-wrap gap-2">{images.map((a) => <ImagePreview key={a.key} attachment={a} onExpired={onExpired} />)}</div>}
+      {images.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {images.map((a, i) => <ImagePreview key={a.key} attachment={a} onExpired={onExpired} onOpen={() => setViewing(i)} />)}
+        </div>
+      )}
       {files.map((a) => <FileCard key={a.key} attachment={a} />)}
+      {viewing !== null && <ImageViewer images={images} start={viewing} onClose={() => setViewing(null)} />}
     </div>
   );
 }
@@ -31,7 +38,7 @@ export function MessageAttachments({ attachments, onExpired }: { attachments: At
  * A failed load is most likely its signed link expiring in a tab left open, so it asks once for a fresh link; asking
  * again for a file that is really gone would loop.
  */
-function ImagePreview({ attachment: a, onExpired }: { attachment: Attachment; onExpired?: () => void }) {
+function ImagePreview({ attachment: a, onExpired, onOpen }: { attachment: Attachment; onExpired?: () => void; onOpen: () => void }) {
   const img = useRef<HTMLImageElement>(null);
   const [loaded, setLoaded] = useState(false);
   const [askedAgain, setAskedAgain] = useState(false);
@@ -42,6 +49,7 @@ function ImagePreview({ attachment: a, onExpired }: { attachment: Attachment; on
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`Open ${a.name}`}
+      onClick={(e) => { if (a.url && isPlainClick(e)) { e.preventDefault(); onOpen(); } }}
       style={{ maxWidth: PREVIEW.width }}
       className="block aspect-[4/3] w-full overflow-hidden rounded-xl border border-line bg-surface-3 transition-[border-color,opacity] hover:border-line-strong active:opacity-80"
     >
@@ -109,7 +117,7 @@ export function UploadChip({ upload, onRemove }: { upload: Upload; onRemove: () 
       <button
         onClick={onRemove}
         aria-label={`Remove ${upload.file.name}`}
-        className="grid size-6 shrink-0 place-items-center rounded-md text-text-3 transition-[background-color,color,scale] hover:bg-surface-4 hover:text-text active:scale-90"
+        className="grid size-6 shrink-0 place-items-center [@media(pointer:coarse)]:size-8 rounded-md text-text-3 transition-[background-color,color,scale] hover:bg-surface-4 hover:text-text active:scale-90"
       >
         <X aria-hidden="true" size={13} />
       </button>

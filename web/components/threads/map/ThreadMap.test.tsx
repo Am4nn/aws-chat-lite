@@ -15,6 +15,8 @@ vi.mock("@/lib/client/useRunStream", () => ({
     return { run: streams.views.get(events), unavailable: false };
   },
 }));
+const markRead = vi.hoisted(() => vi.fn());
+vi.mock("@/components/chat/useMarkRead", () => ({ useMarkRead: markRead }));
 vi.mock("@/lib/client/ThreadsProvider", () => ({ useThreads: () => ({ byId: () => undefined }) }));
 
 beforeAll(() => {
@@ -59,6 +61,10 @@ const turns = (n: number, prompt = (i: number) => `prompt ${i}`) => Array.from({
 const shownTurns = () => screen.getAllByRole("region", { name: /^Turn / });
 
 describe("ThreadMap", () => {
+  it("reads the thread up to its newest message, as the thread view does", () => {
+    render(<ThreadMap thread={{ ...thread, roomId: "r1" }} messages={turns(3)} />);
+    expect(markRead).toHaveBeenLastCalledWith({ roomId: "r1", chatId: "t1", newest: 6, atNewest: true });
+  });
   it("shows the newest turn first, each led by the message that started it", () => {
     render(<ThreadMap thread={{ ...thread, runId: "r3" }} messages={turns(3)} />);
     expect(shownTurns().map((t) => t.getAttribute("aria-label"))).toEqual(["Turn 3", "Turn 2", "Turn 1"]);

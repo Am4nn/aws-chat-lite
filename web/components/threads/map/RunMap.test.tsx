@@ -16,6 +16,7 @@ vi.mock("@/lib/client/useRunStream", () => ({
     return { run: stream.views.get(stream.events), unavailable: false };
   },
 }));
+vi.mock("@/components/chat/useMarkRead", () => ({ useMarkRead: () => {} }));
 vi.mock("@/lib/client/ThreadsProvider", () => ({ useThreads: () => ({ byId: () => undefined }) }));
 vi.mock("@/lib/client/bff", () => ({ bff: vi.fn(async () => ({})), errorText: String }));
 vi.mock("@/components/overlays/Toast", () => ({ useToast: () => () => {} }));

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isPaletteShortcut } from "./keys";
+import { isComposerShortcut, isPaletteShortcut } from "./keys";
 
 const key = (o: { key?: string; ctrlKey?: boolean; metaKey?: boolean; tag?: string; palette?: boolean }) => ({
   key: o.key ?? "k",
@@ -18,5 +18,15 @@ describe("isPaletteShortcut", () => {
     expect(isPaletteShortcut(key({ ctrlKey: true, tag: "TEXTAREA" }))).toBe(false);
     expect(isPaletteShortcut(key({ ctrlKey: true, tag: "INPUT" }))).toBe(false);
     expect(isPaletteShortcut(key({ ctrlKey: true, tag: "INPUT", palette: true }))).toBe(true);
+  });
+});
+
+describe("isComposerShortcut", () => {
+  it("/ outside a field focuses the composer", () => expect(isComposerShortcut(key({ key: "/" }))).toBe(true));
+  it("is ignored while typing, with a modifier, or on another key", () => {
+    expect(isComposerShortcut(key({ key: "/", tag: "TEXTAREA" }))).toBe(false);
+    expect(isComposerShortcut(key({ key: "/", tag: "INPUT" }))).toBe(false);
+    expect(isComposerShortcut(key({ key: "/", ctrlKey: true }))).toBe(false);
+    expect(isComposerShortcut(key({ key: "a" }))).toBe(false);
   });
 });
