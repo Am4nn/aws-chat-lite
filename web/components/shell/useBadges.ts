@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { countMessage, countRead } from "@/lib/client/badges";
 import { useLiveEvent } from "@/lib/client/LiveProvider";
 import type { Chat, Message, RoomSummary, RoomView } from "@/lib/types";
@@ -35,46 +35,45 @@ export function useBadges({ view, rooms, meId, openChatIds }: { view: RoomView; 
     setChats((list) => list.map((c) => (c.chatId === chatId ? seen(change(c)) : c)));
 
   // A thread isn't a sidebar chat, so only its mentions are counted; a repeat delivery is put right by the next fetch.
-  const countThreadMention = (chatId: string) =>
-    setThreadMentions((m) => (openChatIds.includes(chatId) ? m : { ...m, [chatId]: (m[chatId] ?? 0) + 1 }));
+  const moveThreadMentions = (chatId: string, by: number) =>
+    setThreadMentions((t) => withoutOpen({ ...t, [chatId]: (t[chatId] ?? 0) + by }, openChatIds));
 
-  // The messages whose mention of me is in a count, so an edit that adds or drops one moves the count by exactly one.
-  // A mention counted by a fetch isn't known here; dropping that one waits for the next fetch.
-  const counted = useRef(new Set<string>());
+  // Each message seen arriving here and not read yet, by chat and seq, with whether its mention of me is in a count.
+  // Reactions and thread links arrive as `message.updated` too, so an update moves a count only when that changes.
+  // A message from a fetch, or one already read, isn't tracked: the next fetch puts its count right.
+  const unread = useRef(new Map<string, Map<number, boolean>>());
   const mentionsMe = (m: Message) => !m.copy && !m.deleted && m.authorId !== meId && (m.everyone || m.mentions.includes(meId));
+  useEffect(() => {
+    for (const chatId of open.split(" ")) unread.current.delete(chatId);
+  }, [open]);
 
   useLiveEvent("message.new", ({ message: m }) => {
-    const key = `${m.chatId}:${m.seq}`;
-    if (m.roomId === roomId && !chats.some((c) => c.chatId === m.chatId)) {
-      if (mentionsMe(m)) {
-        counted.current.add(key);
-        countThreadMention(m.chatId);
-      }
+    if (m.roomId !== roomId) {
+      if (m.authorId !== meId && (m.everyone || m.mentions.includes(meId))) setMentionedRooms((s) => new Set(s).add(m.roomId));
       return;
     }
-    if (m.roomId === roomId) {
-      if (mentionsMe(m)) counted.current.add(key);
-      return update(m.chatId, (c) => ({ ...c, ...countMessage(c, m, meId) }));
+    const chat = chats.find((c) => c.chatId === m.chatId);
+    if (!openChatIds.includes(m.chatId)) {
+      const seqs = unread.current.get(m.chatId) ?? new Map<number, boolean>();
+      // A repeat delivery isn't counted again, so it mustn't overwrite what the first one counted.
+      if (!seqs.has(m.seq)) seqs.set(m.seq, mentionsMe(m) && (!chat || countMessage(chat, m, meId).mentions > chat.mentions));
+      unread.current.set(m.chatId, seqs);
     }
-    if (m.authorId !== meId && (m.everyone || m.mentions.includes(meId))) setMentionedRooms((s) => new Set(s).add(m.roomId));
+    if (chat) return update(m.chatId, (c) => ({ ...c, ...countMessage(c, m, meId) }));
+    if (mentionsMe(m)) moveThreadMentions(m.chatId, 1);
   });
   useLiveEvent("message.updated", ({ message: m }) => {
-    const key = `${m.chatId}:${m.seq}`;
-    if (m.roomId !== roomId || mentionsMe(m) === counted.current.has(key)) return;
-    const delta = mentionsMe(m) ? 1 : -1;
-    if (delta > 0) counted.current.add(key);
-    else counted.current.delete(key);
-    if (chats.some((c) => c.chatId === m.chatId)) {
-      return update(m.chatId, (c) => (delta > 0 && m.seq <= c.lastSeq - c.unread ? c : { ...c, mentions: Math.max(0, c.mentions + delta) }));
-    }
-    setThreadMentions((t) => {
-      if (delta > 0) return openChatIds.includes(m.chatId) ? t : { ...t, [m.chatId]: (t[m.chatId] ?? 0) + 1 };
-      return withoutOpen({ ...t, [m.chatId]: (t[m.chatId] ?? 0) - 1 }, []);
-    });
+    const seqs = unread.current.get(m.chatId);
+    const wasCounted = seqs?.get(m.seq);
+    if (m.roomId !== roomId || wasCounted === undefined || wasCounted === mentionsMe(m)) return;
+    seqs!.set(m.seq, !wasCounted);
+    const delta = wasCounted ? -1 : 1;
+    if (chats.some((c) => c.chatId === m.chatId)) return update(m.chatId, (c) => ({ ...c, mentions: Math.max(0, c.mentions + delta) }));
+    moveThreadMentions(m.chatId, delta);
   });
   useLiveEvent("read", (e) => {
     if (e.roomId !== roomId) return;
-    for (const key of counted.current) if (key.startsWith(`${e.chatId}:`)) counted.current.delete(key);
+    unread.current.delete(e.chatId);
     update(e.chatId, (c) => ({ ...c, ...countRead(c, e.lastReadSeq) }));
     setThreadMentions((m) => withoutOpen(m, [e.chatId]));
   });
