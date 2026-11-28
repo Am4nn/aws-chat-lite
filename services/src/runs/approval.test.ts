@@ -99,14 +99,17 @@ describe("gateOf", () => {
     });
   });
 
-  it("asks before a post from a private thread in Bypass, its whole text on the card", async () => {
+  it("asks before a post from a private thread in Auto but not in Bypass, its whole text on the card", async () => {
     const posting = { ...run, model: "claude-sonnet-5-5", agent: { tools: ["room_post"] } } as RoutedRun;
     const text = `Release notes: ${"x".repeat(200)}`;
     const post = { id: "c6", name: "room_post", input: { chat: "general", text } };
-    fake.room = { approvalMode: "bypass" };
+    fake.room = { approvalMode: "auto" };
     fake.taint = ["room"];
     expect(await gateOf(posting, post, [])).toEqual({ asks: false });
     fake.taint = ["github"];
+    fake.room = { approvalMode: "bypass" };
+    expect(await gateOf(posting, post, [])).toEqual({ asks: false });
+    fake.room = { approvalMode: "auto" };
     expect(await gateOf(posting, post, [])).toEqual({
       asks: true, timeoutSec: 600, title: `Post in #general: "${text.slice(0, 80)}"?`, input: { chat: "general", text },
     });
