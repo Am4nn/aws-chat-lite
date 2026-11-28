@@ -7,6 +7,7 @@ import type { GeneratedImage, RunEndStatus, RunEvent, RunEventBody, ThreadSummar
 import { DEAD_AFTER_MS, eventSk } from "./model.js";
 import { counterKey, messageKey, roomKey, runKey, threadKey } from "../lib/keys.js";
 import type { ChannelBackground } from "./context.js";
+import type { SkillVersions } from "./skills.js";
 
 /** A run's META item: one durable execution answering one thread message (plus any steers it reads). */
 export type Run = {
@@ -43,6 +44,8 @@ export type Run = {
   waitingStep?: number;
   /** Time spent waiting on approvals, which the run's time limit leaves out. */
   pausedMs?: number;
+  /** The version of each skill granted to its agent, fixed when the run starts; unset until then. */
+  skillVersions?: SkillVersions;
 };
 
 type Item = Record<string, unknown>;
@@ -120,6 +123,18 @@ export function runsRepo() {
   return {
     lastEventSeq,
     getRun,
+
+    /**
+     * Saves the skill versions the run uses, unless an earlier attempt of its start already did: then those stand, so
+     * every step and the sandbox read the same versions however often the start is retried.
+     */
+    async fixSkills(runId: string, versions: SkillVersions): Promise<SkillVersions> {
+      const { Attributes } = await db.send(new UpdateCommand({
+        TableName, Key: runKey(runId), UpdateExpression: "SET #v = if_not_exists(#v, :v)", ConditionExpression: "attribute_exists(pk)",
+        ExpressionAttributeNames: { "#v": "skillVersions" }, ExpressionAttributeValues: { ":v": versions }, ReturnValues: "UPDATED_NEW",
+      }));
+      return Attributes!.skillVersions as SkillVersions;
+    },
     /** The thread chat's counter: the newest seq any send has taken, written or not. */
     chatLastSeq,
 

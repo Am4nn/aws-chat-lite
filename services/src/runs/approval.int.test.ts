@@ -225,7 +225,7 @@ describe("approvals in the run loop, on Floci", { timeout: 60_000 }, () => {
       deadAt: new Date(Date.now() + 7_800_000).toISOString(), firstSeq: message.seq, seenSeq: message.seq, steps: 0, costMicros: 0,
     };
     await docClient().send(new PutCommand({ TableName: tableName(), Item: { pk: `RUN#${run.runId}`, sk: "META", ...run } }));
-    return { ...run, agent: BUILT_IN, others: [] };
+    return { ...run, agent: BUILT_IN, others: [], skills: [] };
   }
 
   it("a write step found already started is never run again: the model is told it may have happened", async () => {

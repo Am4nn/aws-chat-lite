@@ -74,7 +74,10 @@ export async function startHelper(
   // Helpers work one at a time, each in the lane after the last one's.
   const helpers = events.filter((e) => e.type === "helper.started");
   const lane = helpers.find((e) => e.step === step)?.lane ?? helpers.length + 1;
-  const helper: RoutedRun = { ...run, agent: { ...agent, tools: helperKinds(agent.tools, run.model) }, others: [], steps: step, helper: { lane, step, task, parent: run.agent.name } };
+  // The run's skills are its own agent's grants, never a helper's.
+  const helper: RoutedRun = {
+    ...run, agent: { ...agent, tools: helperKinds(agent.tools, run.model) }, others: [], skills: [], steps: step, helper: { lane, step, task, parent: run.agent.name },
+  };
   const [thread, roomDefault] = await Promise.all([threadsRepo().threadById(run.roomId, run.threadId), roomDefaultModel(run.roomId)]);
   const pick = resolvePick(undefined, agent.model === "room" ? roomDefault : agent.model, mergeTaint(thread?.taint ?? [], taint));
   const writer = await runs.eventWriter(run.runId, lane);

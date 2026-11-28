@@ -40,7 +40,9 @@ export async function runLoop({ runId }: { runId: string }, ctx: DurableContext)
   try {
     const loaded = await step("load", () => load(runId));
     if (!loaded) return;
-    let run: RoutedRun = { ...loaded.run, agent: loaded.agent, others: loaded.others, ...await step("route", () => routeRun(loaded.run)) };
+    // A run whose load was checkpointed before agents had skills replays it without them.
+    const skills = loaded.skills ?? [];
+    let run: RoutedRun = { ...loaded.run, agent: loaded.agent, others: loaded.others, skills, ...await step("route", () => routeRun(loaded.run)) };
     if (loaded.provisional) run = { ...run, costMicros: await step("name", () => nameThread(run)) };
     await agentLoop(run, ctx, (r, end, force, i) => step(`close-${i}`, () => finishRun(r, end, { seenSeq: r.seenSeq, force })));
   } catch (e) {

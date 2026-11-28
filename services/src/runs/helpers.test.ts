@@ -63,6 +63,7 @@ describe("startHelper", () => {
     runId: "run1", roomId: "r1", threadId: "t1", number: 1, agentId: "agent", status: "running", pick: "sonnet", pickBy: "pick",
     model: "claude-sonnet-5-5", startedBy: "aman", startedAt: "2026-11-12T00:00:00.000Z", deadAt: "2026-11-12T01:00:00.000Z",
     firstSeq: 1, seenSeq: 1, steps: 1, costMicros: 0, agent: BUILT_IN, others: [agentCard(researcher)],
+    skills: [{ name: "pr-review", skillId: "s1", version: 1, description: "Reviews PRs", requires: [] }],
   } satisfies RoutedRun;
   const call = { id: "c1", name: "delegate", input: { agent: "researcher", task: "Look it up." } };
 
@@ -87,6 +88,11 @@ describe("startHelper", () => {
     const handover = await startHelper(run, call, []);
     expect(agents.byId).toHaveBeenCalledWith("r1", "a1");
     expect("helper" in handover && handover.helper.agent).toMatchObject({ name: "researcher", instructions: "Find sources.\nCite them." });
+  });
+
+  it("never hands the helper the skills granted to the agent that delegated", async () => {
+    const handover = await startHelper(run, call, []);
+    expect("helper" in handover && handover.helper.skills).toEqual([]);
   });
 
   it("logs the hand-off in the room's audit, keyed by the delegate step's start", async () => {
