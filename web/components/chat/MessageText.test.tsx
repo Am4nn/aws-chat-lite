@@ -17,6 +17,9 @@ describe("MessageText", () => {
     expect(out).toContain('target="_blank"');
     expect(out).toContain('rel="noopener noreferrer"');
   });
+  it("shows the link's host in a hover title", () => {
+    expect(html("[docs](https://www.example.com/a/b?q=1)")).toContain('title="www.example.com"');
+  });
   it("highlights member mentions only", () => {
     expect(html("hi @alice")).toContain('class="mention');
     expect(html("hi @stranger")).not.toContain("mention");
