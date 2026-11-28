@@ -26,7 +26,7 @@
     "server-only": "^0.0.1"
   },
   "devDependencies": {
-    "@opennextjs/aws": "^4.1.15",
+    "@opennextjs/aws": "^4.2.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
