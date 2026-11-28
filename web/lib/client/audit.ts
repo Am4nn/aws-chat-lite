@@ -24,6 +24,8 @@ export function auditLine(e: AuditEntry): string {
     case "mode":
     case "cap":
       return `${e.actor} set ${e.detail}`;
+    case "skill":
+      return `${e.actor} ${e.detail}`;
   }
 }
 

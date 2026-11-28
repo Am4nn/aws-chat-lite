@@ -160,7 +160,7 @@ export type McpConnection = {
   addedAt: string;
 };
 export type McpApp = { grantId: string; clientName: string; scopes: Scope[]; createdAt: string; lastUsedAt: string };
-export type AuditKind = "asked" | "tool" | "approved" | "denied" | "expired" | "cancelled" | "connected" | "disconnected" | "timeout" | "mode" | "cap";
+export type AuditKind = "asked" | "tool" | "approved" | "denied" | "expired" | "cancelled" | "connected" | "disconnected" | "timeout" | "mode" | "cap" | "skill";
 export type AuditEntry = {
   id: string; at: string; actor: string; kind: AuditKind; threadNumber?: number; tool?: string; detail: string; agent?: string;
 };
