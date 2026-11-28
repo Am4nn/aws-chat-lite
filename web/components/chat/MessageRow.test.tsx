@@ -95,6 +95,12 @@ describe("MessageRow", () => {
     expect(bubble(mine)).toContain("bg-surface-3");
   });
 
+  it("names the full date and time on every time's hover", () => {
+    const titles = [...html(mine, { groupEnd: false }).matchAll(/<time[^>]*title="([^"]*)"/g), ...html(message).matchAll(/<time[^>]*title="([^"]*)"/g)];
+    expect(titles.map((t) => t[1])).toEqual(["Thursday, November 12, 2026 at 4:53 AM", "Thursday, November 12, 2026 at 4:53 AM"]);
+    expect(html(mine)).toMatch(/<time[^>]*title="Thursday, November 12, 2026 at 4:53 AM"/);
+  });
+
   it("gives the time under my group only to its last message", () => {
     expect(html(mine, { groupEnd: false })).not.toMatch(/<time[^>]*>4:53 AM</);
   });

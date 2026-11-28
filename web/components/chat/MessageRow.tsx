@@ -5,7 +5,7 @@ import { memo, useContext, useRef, useState, type KeyboardEvent, type ReactNode,
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, CircleAlert, Copy, CornerUpLeft, Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
 import { RoomAgentsContext, useAgentNames } from "@/lib/client/agents";
-import { clockTime } from "@/lib/client/format";
+import { clockTime, fullDateTime } from "@/lib/client/format";
 import type { Mentionable } from "@/lib/client/mentions";
 import { canDelete, canEdit, mentionsMe, REACTION_NAMES, reactionLabel } from "@/lib/client/messageRules";
 import { useThreads } from "@/lib/client/ThreadsProvider";
@@ -65,6 +65,7 @@ export const MessageRow = memo(function MessageRow({
 }: Props) {
   const reduced = useReducedMotion();
   const time = clockTime(m.createdAt, ctx.timeZone);
+  const when = fullDateTime(m.createdAt, ctx.timeZone);
   const mine = m.authorId === ctx.meId;
   // A schedule's card and an agent's post are the room's automation, not a person.
   const automated = m.authorId === "schedule" || !!m.agentPost;
@@ -74,7 +75,7 @@ export const MessageRow = memo(function MessageRow({
   const settled = !status;
   const quote = !m.deleted && m.replyTo;
   const hoverTime = (
-    <time dateTime={m.createdAt} title={time} className="block shrink-0 font-mono text-[10.5px] leading-5 text-text-3 opacity-0 transition-opacity group-hover:opacity-100">
+    <time dateTime={m.createdAt} title={when} className="block shrink-0 font-mono text-[10.5px] leading-5 text-text-3 opacity-0 transition-opacity group-hover:opacity-100">
       {time.split(" ")[0]}
     </time>
   );
@@ -146,7 +147,7 @@ export const MessageRow = memo(function MessageRow({
               {bubble}
             </div>
             {below}
-            {groupEnd && <time dateTime={m.createdAt} className="px-1 pt-0.5 font-mono text-[10.5px] text-text-3">{time}</time>}
+            {groupEnd && <time dateTime={m.createdAt} title={when} className="px-1 pt-0.5 font-mono text-[10.5px] text-text-3">{time}</time>}
           </div>
         )
         : (
@@ -164,7 +165,7 @@ export const MessageRow = memo(function MessageRow({
                       from #{byId(source.threadId)?.name ?? source.number}
                     </Link>
                   )}
-                  <time dateTime={m.createdAt} className="shrink-0 font-mono text-[11px] text-text-3">{time}</time>
+                  <time dateTime={m.createdAt} title={when} className="shrink-0 font-mono text-[11px] text-text-3">{time}</time>
                   {forMe && <span aria-label="Mentions you" title="Mentions you" className="font-mono text-[11px] font-semibold text-amber">@</span>}
                 </div>
               )}
