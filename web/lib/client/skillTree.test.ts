@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addFile, addFolder, checkPath, removePath, renamePath, treeRows, type Tree } from "./skillTree";
+import { addFile, addFolder, checkPath, removePath, renamePath, sameTree, treeRows, type Tree } from "./skillTree";
 
 const tree = (files: Record<string, string>, folders: string[] = []): Tree => ({ files, folders });
 
@@ -70,5 +70,14 @@ describe("tree changes", () => {
     const gone = removePath(t, "docs");
     expect(Object.keys(gone.files)).toEqual(["SKILL.md", "docs-old.md"]);
     expect(gone.folders).toEqual([]);
+  });
+});
+
+describe("sameTree", () => {
+  it("compares files and folders, whatever order they were made in", () => {
+    expect(sameTree(tree({ a: "1", b: "2" }, ["x", "y"]), tree({ b: "2", a: "1" }, ["y", "x"]))).toBe(true);
+    expect(sameTree(tree({ a: "1" }), tree({ a: "2" }))).toBe(false);
+    expect(sameTree(tree({ a: "1" }), tree({ a: "1", b: "" }))).toBe(false);
+    expect(sameTree(tree({ a: "1" }), tree({ a: "1" }, ["x"]))).toBe(false);
   });
 });

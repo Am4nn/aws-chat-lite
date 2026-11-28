@@ -71,3 +71,10 @@ export const removePath = (tree: Tree, path: string): Tree => ({
   files: Object.fromEntries(Object.entries(tree.files).filter(([p]) => !inside(p, path))),
   folders: tree.folders.filter((f) => !inside(f, path)),
 });
+
+/** Whether two trees hold the same files with the same text and the same empty folders, in whatever order. */
+export function sameTree(a: Tree, b: Tree): boolean {
+  const paths = Object.keys(a.files);
+  const folders = (t: Tree) => [...t.folders].sort().join("\n");
+  return paths.length === Object.keys(b.files).length && paths.every((p) => b.files[p] === a.files[p]) && folders(a) === folders(b);
+}
