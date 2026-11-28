@@ -95,6 +95,18 @@ describe("threads repo on Floci", () => {
     expect(await threads.threadByTag(roomId, { number: 9 })).toBeNull();
   });
 
+  it("a thread's participants are its starter and everyone else who wrote in it", async () => {
+    const { owner, roomId } = await room();
+    const bea = user("bea");
+    await rooms.acceptInvite((await rooms.rotateInvite(roomId, owner.userId)).code, bea);
+    const { thread } = await start(owner, roomId);
+    await chatRepo().send(bea, { roomId, chatId: thread.threadId, clientId: `k${++clients}`, text: "and this" });
+    await chatRepo().send(owner, { roomId, chatId: thread.threadId, clientId: `k${++clients}`, text: "thanks" });
+    expect(await threads.participants(thread.threadId)).toEqual([
+      { userId: owner.userId, username: "owner" }, { userId: bea.userId, username: "bea" },
+    ]);
+  });
+
   it("threadById refuses a thread from another room", async () => {
     const a = await room();
     const b = await room();

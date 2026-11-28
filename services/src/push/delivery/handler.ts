@@ -60,7 +60,7 @@ const liveDeps = (): DeliveryDeps => ({
 });
 
 /**
- * Tells the job's targets who are still members (every member, for an approval) on each of their devices, and forgets
+ * Tells the job's targets who are still members on each of their devices, and forgets
  * the devices their push service no longer knows or that failed five sends in a row. Never throws: the function is invoked with retries off, because a
  * late duplicate notification is worse than a missed one.
  */
@@ -68,7 +68,10 @@ export async function deliver(job: PushJob, deps: DeliveryDeps = liveDeps()): Pr
   try {
     const room = await deps.room(job.roomId);
     if (!room || room.archived) return;
-    const userIds = job.kind === "approval" ? room.memberIds : job.userIds.filter((id) => room.memberIds.includes(id));
+    const targets = job.userIds.filter((id) => room.memberIds.includes(id));
+    // Any member may approve, so an approval with nobody to see it (a schedule's run that no person wrote in, or a
+    // thread whose people all left) asks the whole room rather than waiting unseen until it expires.
+    const userIds = job.kind === "approval" && !targets.length ? room.memberIds : targets;
     const subs = userIds.length ? await deps.repo.forUsers(userIds) : [];
     if (!subs.length) return;
     const place = await deps.place(job);

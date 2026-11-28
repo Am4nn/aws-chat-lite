@@ -51,12 +51,15 @@ describe("deliver", () => {
     expect(deps.repo.delivered.mock.calls).toEqual([[phone]]);
   });
 
-  it("an approval reaches every member", async () => {
-    const { deps, sent } = fakeDeps();
+  it("an approval reaches the thread's people who are still members, or every member when none are (a schedule's run)", async () => {
+    const approval = (userIds: string[]): PushJob => ({ kind: "approval", roomId: "R", threadId: "T", number: 7, runId: "RUN", step: 3, title: "Comment", userIds });
+    const { deps, sent } = fakeDeps({ memberIds: ["aman", "bea", "cy"] });
     deps.place.mockResolvedValue({ name: "pr-check" });
-    await deliver({ kind: "approval", roomId: "R", threadId: "T", number: 7, runId: "RUN", step: 3, title: "Comment" }, deps);
-    expect(deps.repo.forUsers).toHaveBeenCalledWith(["aman", "bea"]);
-    expect(sent.map((s) => s.title)).toEqual(["#pr-check needs approval", "#pr-check needs approval"]);
+    await deliver(approval(["bea", "gone"]), deps);
+    expect(deps.repo.forUsers).toHaveBeenLastCalledWith(["bea"]);
+    expect(sent.map((s) => s.title)).toEqual(["#pr-check needs approval"]);
+    await deliver(approval(["schedule", "agent"]), deps);
+    expect(deps.repo.forUsers).toHaveBeenLastCalledWith(["aman", "bea", "cy"]);
   });
 
   it("an archived room, or a chat that's gone, sends nothing", async () => {

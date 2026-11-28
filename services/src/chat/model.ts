@@ -50,6 +50,13 @@ export function transcriptLine(m: Message): string {
   return `[${m.seq}] ${author} · ${m.createdAt}: ${m.deleted ? "(deleted)" : m.text}${files}`;
 }
 
+/**
+ * The server posts an agent's answers and posts as `agent` and a schedule's cards as `schedule`; a person's id is their
+ * Cognito sub, so it is never either.
+ */
+const PSEUDO_AUTHORS = new Set(["agent", "schedule"]);
+export const byPerson = (m: { authorId: string }) => !PSEUDO_AUTHORS.has(m.authorId);
+
 /** `textLower` backs search; it never leaves the server. */
 export type StoredMessage = Message & { textLower: string };
 

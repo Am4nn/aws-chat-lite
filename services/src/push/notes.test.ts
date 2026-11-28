@@ -44,7 +44,7 @@ describe("noteFor", () => {
   });
 
   it("an approval is urgent and tagged per step", () => {
-    const job: PushJob = { kind: "approval", roomId: "R", threadId: "T", number: 7, runId: "RUN", step: 3, title: "Comment on PR #12" };
+    const job: PushJob = { kind: "approval", roomId: "R", threadId: "T", number: 7, runId: "RUN", step: 3, title: "Comment on PR #12", userIds: [] };
     expect(noteFor(job, { room: "dev", name: "pr-check" })).toEqual({
       title: "#pr-check needs approval", body: "dev: Comment on PR #12", url: "/r/R/t/7", tag: "approval-RUN-3", urgency: "high",
     });

@@ -3,10 +3,10 @@ import { GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dy
 import { BUILT_IN } from "../agents/model.js";
 import type { User } from "../lib/auth.js";
 import { bestEffort } from "../lib/best-effort.js";
-import { conditionFailed, docClient, failedAt, tableName } from "../lib/db.js";
+import { conditionFailed, docClient, failedAt, queryAll, tableName } from "../lib/db.js";
 import { Conflict, NotFound } from "../lib/errors.js";
 import { requireMember } from "../rooms/membership.js";
-import type { Message } from "../chat/model.js";
+import { byPerson, type Message } from "../chat/model.js";
 import { chatRepo, type Admitted } from "../chat/repo.js";
 import { broadcastToRoom } from "../live/broadcast.js";
 import { provisionalName, isNumberedName, summary, slugName, threadName, uniqueCandidates } from "./model.js";
@@ -185,6 +185,20 @@ export function threadsRepo() {
         TableName, Key: threadKey(roomId, number), UpdateExpression: "ADD #taint :t, #rev :one", ConditionExpression: "attribute_exists(pk)",
         ExpressionAttributeNames: { "#taint": "taint", "#rev": "rev" }, ExpressionAttributeValues: { ":t": new Set(taint), ":one": 1 },
       }));
+    },
+
+    /**
+     * Every person who wrote in the thread, its starter first (they wrote its first message, unless a schedule did),
+     * from its messages' authors.
+     */
+    async participants(threadId: string): Promise<{ userId: string; username: string }[]> {
+      const authors = await queryAll({
+        KeyConditionExpression: "pk = :p AND begins_with(sk, :m)", ExpressionAttributeValues: { ":p": `CHAT#${threadId}`, ":m": "MSG#" },
+        ProjectionExpression: "authorId, authorName",
+      });
+      const people = authors.map((a) => ({ authorId: String(a.authorId), authorName: String(a.authorName) })).filter(byPerson);
+      const names = new Map(people.map((a) => [a.authorId, a.authorName]));
+      return [...names].map(([userId, username]) => ({ userId, username }));
     },
 
     async threadById(roomId: string, threadId: string): Promise<ThreadSummary | null> {

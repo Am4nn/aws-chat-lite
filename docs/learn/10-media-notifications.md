@@ -5,7 +5,7 @@
 - **Images.** An `image_generate` tool draws with Gemini (`gemini-3.1-flash-image`, 1K, aspect `1:1`, `3:4`, `4:3`, `9:16` or `16:9`). The picture is saved as a room file, `images/<thread>-<run>-<step>-<first four words>.png`, and shows on its step row and in a gallery under the answer, fading in once decoded inside a box that already has its shape. Clicking opens it full size. Each image is billed at Gemini's own token counts (about $0.067), and `images` is a new agent tool kind: on for `@agent`, offered in every room, an **Images** box in the agent form.
 - **Dictation.** Every composer has a mic. Up to 60 s of speech streams to Amazon Transcribe; the strip above the box shows `0:07 / 1:00` and the words so far, and the transcript lands in the box for editing (it never sends itself). Esc cancels. The room's budget reserves a minute when you start and refunds the unused seconds when you stop.
 - **Read aloud.** Every stored agent answer has a speaker button (`Read aloud` / `Stop reading`). Polly's neural voice Matthew reads the first 10,000 characters, with code blocks skipped. The MP3 is cached in S3 for 30 days, so a second play by anyone in the room costs nothing.
-- **Web push.** One switch in the room menu, `Notifications: off · Turn on`. You get a notification when you're @mentioned (or `@everyone`, or added by an edit), when a run you started ends (`#12 finished`, `#12 failed`, `#12 stopped: the room's budget is used up`, `#12 was stopped by bea`), and when any run in the room needs an approval (`#12 needs approval`). A click opens the chat or thread. Nothing shows when a visible tab is already on that page, except on Apple's push service, where Safari would revoke a subscription that shows nothing. Signing out turns push off on that device.
+- **Web push.** One switch in the room menu, `Notifications: off · Turn on`. You get a notification when you're @mentioned (or `@everyone`, or added by an edit), when a run ends in a thread you wrote in (`#12 finished`, `#12 failed`, `#12 stopped: the room's budget is used up`, `#12 was stopped by bea`; not to whoever stopped it), and when a run in such a thread needs an approval (`#12 needs approval`; a scheduled run, with no person in its thread, asks the whole room). A click opens the chat or thread. Nothing shows when a visible tab is already on that page, except on Apple's push service, where Safari would revoke a subscription that shows nothing. Signing out turns push off on that device.
 - **An installable app.** A web manifest and icons, so chat-lite can be added to a phone's home screen. On iPhone that is the only way to get web push; the menu row says so: `On iPhone, add chat-lite to your Home Screen first`.
 - **`npm run smoke`** gained 7 checks (`scripts/src/smoke-media.ts`), on the fakes, with Chrome's fake microphone:
   1. an attached PNG reaches the model as an image (the fake answers `(saw 1 image)`);
@@ -108,11 +108,11 @@ Either way, a user only ever reads one of a few fixed messages (`Allow the micro
 | Gemini: a timeout or 503 costs nothing and says `Gemini is busy`; any 200 reply is billed, from its token counts or else 67,000 µ$ | A timed-out call Gemini finished is billed by Google but not here |
 | Vision sends the newest 20 images that fit (3.75 MB each, 15 MB in all), sniffed for type and size; a rejected one frees no slot for an older one | One fewer image in a thread with more than 20 and a bad one |
 | Read aloud covers stored agent answers only, the first 10,000 characters, cached 30 days; any member may play it | Two members clicking the same new answer at once can both be billed (≤ $0.16) |
-| Push goes to the mentioned members, the run's starter when a run ends (none when they stopped it themselves), and every member for an approval | A busy room gets more approval pushes |
+| Push goes to the mentioned members; for a run's end and an approval, to the thread's participants (its starter and everyone who wrote in it, read from the thread's message authors), minus whoever stopped the run; an approval no participant can see goes to every member | A long thread costs one more query per run end and approval; a member who only watched a thread hears nothing |
 | Push delivery is an async invoke with 0 retries and a 5-minute maximum age | A push service hiccup loses that notification |
 | The service worker shows nothing when a visible tab is on that page, except on Apple's push service | An iPhone user looking at the chat still gets the banner |
 | Sign-out turns push off on that device, and a saved endpoint moves to the user who saved it last | One extra tap per sign-in to turn it back on |
-| Scheduled runs start as the `schedule` author, so a scheduled run's end pushes no one; mentions in its card and prompt do push | A schedule's creator gets no "finished" ping |
+| Scheduled runs start as the `schedule` author, so a scheduled run's end pushes only people who later wrote in its thread; mentions in its card and prompt do push | A schedule's creator gets no "finished" ping |
 | Push keys are stored whenever `.env` has them; sends are fake unless `--live-push` | None: VAPID costs nothing |
 
 ## npm dependencies added
@@ -147,7 +147,6 @@ One Haiku thread on Floci (`deploy:local -- --live-models --live-push`, 2026-11-
 - **`en-US` only** for Transcribe dictation (the browser engine uses the browser's language), and Matthew only for reading; another language needs a picker (one query parameter each).
 - **No image editing:** the tool is text to image. Editing an attachment would send its bytes to Gemini, a separate privacy decision.
 - **A push can be lost** (no retries) and a lock screen shows the message excerpt or run summary, even for a private thread.
-- **Old runs send no end push:** runs from before this step have no `startedById`.
 - **The push worker's retry setting is trusted, not watched:** Floci stores `MaximumRetryAttempts: 0`, but AWS's retries come a minute or more later, which no local test waits for.
 
 ## How big companies do it

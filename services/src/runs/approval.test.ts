@@ -28,7 +28,12 @@ vi.mock("./repo.js", () => ({
   }),
 }));
 vi.mock("./notify.js", () => ({ notifyRun: async () => {} }));
-vi.mock("../threads/repo.js", () => ({ threadsRepo: () => ({ threadById: async () => ({ taint: fake.taint }) }) }));
+vi.mock("../threads/repo.js", () => ({
+  threadsRepo: () => ({
+    threadById: async () => ({ taint: fake.taint }),
+    participants: async () => [{ userId: "u-aman", username: "aman" }, { userId: "u-bea", username: "bea" }],
+  }),
+}));
 vi.mock("./steps.js", async (actual) => ({
   ...await actual<object>(), limitsReached: async () => null, models: () => ({ servedBy: () => "fake" }),
   roomConnections: async (roomId: string) => ({
@@ -135,11 +140,13 @@ describe("gateOf", () => {
 });
 
 describe("requestApproval", () => {
-  it("tells the room once, the first time the approval is logged", async () => {
+  it("tells the thread's people once, the first time the approval is logged", async () => {
     await requestApproval(run, call, 3, gate, "cb");
     await requestApproval(run, call, 3, gate, "cb");
     expect(fake.events.filter((e) => e.type === "approval.requested")).toHaveLength(1);
-    expect(fake.pushed).toEqual([{ kind: "approval", roomId: "R", threadId: "T", number: 7, runId: "RUN", step: 3, title: gate.title }]);
+    expect(fake.pushed).toEqual([{
+      kind: "approval", roomId: "R", threadId: "T", number: 7, runId: "RUN", step: 3, title: gate.title, userIds: ["u-aman", "u-bea"],
+    }]);
     expect(fake.woken).toEqual([]);
   });
 

@@ -30,6 +30,13 @@ describe("enqueuePush", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("queues an approval with nobody named, which goes to the whole room", async () => {
+    process.env.PUSH_FN_NAME = "cl-local-push";
+    const send = vi.spyOn(LambdaClient.prototype, "send").mockResolvedValue({} as never);
+    await enqueuePush({ kind: "approval", roomId: "R", threadId: "T", number: 7, runId: "RUN", step: 3, title: "Comment", userIds: [] });
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it("never fails its caller", async () => {
     process.env.PUSH_FN_NAME = "cl-local-push";
     vi.spyOn(console, "error").mockImplementation(() => {});

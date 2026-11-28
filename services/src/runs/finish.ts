@@ -70,19 +70,20 @@ export async function finishRun(
   const thread = await threadsRepo().threadById(run.roomId, run.threadId);
   // A run replaced as dead closes without its thread, which now shows the newer run.
   if (thread?.runId === run.runId) await notifyRun(run.roomId, thread, last.seq);
-  if (result === "closed") await tellStarter(run, end, summary);
+  if (result === "closed") await tellParticipants(run, end, summary);
   return result;
 }
 
 /**
- * The starter hears how their run ended, once: only the attempt whose close ended it tells them. A run its own starter
- * stopped needs no news.
+ * Everyone who wrote in the thread hears how its run ended, once: only the attempt whose close ended it tells them.
+ * Whoever stopped the run needs no news of it. Usernames are unique and never change, so the stopper is matched by name.
  */
-async function tellStarter(run: Run, end: { status: RunEndStatus; reason?: string }, summary: string) {
+async function tellParticipants(run: Run, end: { status: RunEndStatus; reason?: string }, summary: string) {
   const stopper = end.status === "stopped" ? (await runsRepo().getRun(run.runId))?.stopRequestedBy : undefined;
-  if (stopper === run.startedBy) return;
+  const participants = await threadsRepo().participants(run.threadId);
   await enqueuePush({
     kind: "run", roomId: run.roomId, threadId: run.threadId, number: run.number, status: end.status,
-    ...(end.status === "done" ? { summary } : { reason: end.reason }), ...(stopper && { stoppedBy: stopper }), userIds: [run.startedById],
+    ...(end.status === "done" ? { summary } : { reason: end.reason }), ...(stopper && { stoppedBy: stopper }),
+    userIds: participants.filter((p) => p.username !== stopper).map((p) => p.userId),
   });
 }
