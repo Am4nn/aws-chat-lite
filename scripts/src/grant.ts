@@ -1,5 +1,6 @@
 /**
- * Adds a user to a Cognito group, e.g. `npm run grant -- aman creators` (who may create rooms).
+ * Adds a user to a Cognito group: `npm run grant -- aman creators` (who may create rooms) or `npm run grant -- aman
+ * admins` (who curate the global skill library).
  * The user signs out and in again to get a token with the new group. `--stage=aws` uses your `ig` profile.
  */
 import { CognitoIdentityProviderClient, AdminAddUserToGroupCommand } from "@aws-sdk/client-cognito-identity-provider";
