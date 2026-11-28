@@ -26,9 +26,11 @@ const ev = (routeKey: string, o: { body?: unknown; params?: Record<string, strin
 const status = async (repo: RoomsRepo, e: any) => (await makeHandler(repo, vi.fn(), vi.fn())(e)).statusCode;
 
 describe("rooms handler", () => {
-  it("GET /me reports creator from the token", async () => {
+  it("GET /me reports creator and admin from the token", async () => {
     const res = await makeHandler(fakeRepo(), vi.fn(), vi.fn())(ev("GET /me", { groups: "[creators]" }));
-    expect(JSON.parse(res.body as string)).toEqual({ userId: "u1", username: "aman", isCreator: true });
+    expect(JSON.parse(res.body as string)).toEqual({ userId: "u1", username: "aman", isCreator: true, isAdmin: false });
+    const admin = await makeHandler(fakeRepo(), vi.fn(), vi.fn())(ev("GET /me", { groups: "[admins]" }));
+    expect(JSON.parse(admin.body as string)).toMatchObject({ isCreator: false, isAdmin: true });
   });
 
   it("POST /rooms: 403 for non-creators, 201 for creators", async () => {
