@@ -40,12 +40,12 @@ describe("files API", () => {
     expect(fnNamed("cl-local-run").props.Environment.Variables.FILES_BUCKET).toBeDefined();
   });
 
-  it("the run Lambda writes under rooms/ only to copy a room image onto an agent's post, and signs the post's links for the browser", () => {
+  it("the run Lambda writes under rooms/ only for an agent's post: copying a room image onto it, or deleting that copy when the post fails; it signs the post's links for the browser", () => {
     const rights = Object.fromEntries(s3Statements("cl-local-run").flatMap((s: any) =>
       [s.Resource].flat().map((r: any) => [r["Fn::Join"][1].at(-1), [s.Action].flat().sort()])));
     expect(rights).toEqual({
       "/workspaces/*": ["s3:DeleteObject", "s3:GetObject", "s3:PutObject"],
-      "/rooms/*/agent/*": ["s3:PutObject"],
+      "/rooms/*/agent/*": ["s3:DeleteObject", "s3:PutObject"],
       "/rooms/*": ["s3:GetObject"],
       "/generated/*": ["s3:GetObject", "s3:PutObject"],
     });

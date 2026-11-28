@@ -147,8 +147,10 @@ export async function liveChecks(stamp: number, owner: Person, guest: Person, th
 
   const helloRow = await toolbar(B, hello, "Add reaction");
   await press(helloRow, 'button[aria-label="React thumbs up"]');
-  check(await until(A, () => [...document.querySelectorAll("main button[aria-pressed]")].some((x) => (x as HTMLElement).innerText.includes("👍") && (x as HTMLElement).innerText.includes("1"))),
-    "B reacts 👍 and A sees the chip");
+  // On the row B reacted to, a chip that isn't A's own, counting one, named for B.
+  check(await until(A, ([t, who]) => [...document.querySelectorAll("main [data-seq]")].some((r) => (r as HTMLElement).innerText.includes(t!)
+    && [...r.querySelectorAll("button[aria-pressed=false]")].some((b) => b.textContent === "👍1" && b.getAttribute("title") === who)), [hello, guest.name]),
+  "B reacts 👍 and A sees the chip");
 
   await toolbar(B, hello, "Reply");
   await B.keyboard.type("got it");
@@ -162,7 +164,10 @@ export async function liveChecks(stamp: number, owner: Person, guest: Person, th
   await A.keyboard.down("Control"); await A.keyboard.press("a"); await A.keyboard.up("Control");
   await A.keyboard.type("hello everyone");
   await A.keyboard.press("Enter");
-  check(await shows(B, "hello everyone") && await shows(B, "(edited)"), "A edits within 15 minutes and B sees \"(edited)\"");
+  check(await until(B, () => [...document.querySelectorAll("main [data-seq]")].some((r) => {
+    const text = (r as HTMLElement).innerText;
+    return text.includes("hello everyone") && text.includes("(edited)");
+  })), "A edits within 15 minutes and B sees \"(edited)\" on that message");
 
   await send(A, "this one goes away");
   await until(A, () => [...document.querySelectorAll("main [data-seq]")].some((r) => (r as HTMLElement).innerText.includes("this one goes away")));

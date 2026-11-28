@@ -8,6 +8,7 @@ const MAX_FAILURES = 5;
 
 export const userPk = (userId: string) => `USER#${userId}`;
 const subscriptionKey = (userId: string, id: string) => ({ pk: userPk(userId), sk: `PUSH#${id}` });
+const ownerKey = (id: string) => ({ pk: `PUSHENDPOINT#${id}`, sk: "OWNER" });
 
 export type PushRepo = ReturnType<typeof pushRepo>;
 
@@ -25,8 +26,18 @@ export function pushRepo() {
     return items.map((i) => withoutKeys<StoredSubscription>(i));
   }
 
+  /** Who a browser's endpoint belongs to goes with the user's device, unless another user has taken the browser over. */
+  async function forgetOwner(userId: string, id: string) {
+    try {
+      await db.send(new DeleteCommand({ TableName, Key: ownerKey(id), ConditionExpression: "userId = :u", ExpressionAttributeValues: { ":u": userId } }));
+    } catch (e) {
+      if (!conditionFailed(e)) throw e;
+    }
+  }
+
   const remove = async (userId: string, id: string) => {
     await db.send(new DeleteCommand({ TableName, Key: subscriptionKey(userId, id) }));
+    await forgetOwner(userId, id);
   };
 
   /**
@@ -39,7 +50,10 @@ export function pushRepo() {
     const Key = subscriptionKey(sub.userId, sub.id);
     try {
       if (write === "put") await db.send(new PutCommand({ TableName, Item: { ...Key, ...sub }, ...condition }));
-      else await db.send(new DeleteCommand({ TableName, Key, ...condition }));
+      else {
+        await db.send(new DeleteCommand({ TableName, Key, ...condition }));
+        await forgetOwner(sub.userId, sub.id);
+      }
     } catch (e) {
       if (!conditionFailed(e)) throw e;
     }
@@ -58,7 +72,7 @@ export function pushRepo() {
       // A browser has one endpoint whoever signs in on it, so the user who held it before loses it: otherwise their
       // pushes would keep showing on a device that is now someone else's.
       const { Attributes } = await db.send(new PutCommand({
-        TableName, Item: { pk: `PUSHENDPOINT#${id}`, sk: "OWNER", userId }, ReturnValues: "ALL_OLD",
+        TableName, Item: { ...ownerKey(id), userId }, ReturnValues: "ALL_OLD",
       }));
       if (Attributes?.userId && Attributes.userId !== userId) await remove(Attributes.userId as string, id);
       const oldestFirst = (await ofUser(userId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));

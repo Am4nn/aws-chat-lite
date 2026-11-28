@@ -11,6 +11,12 @@ describe("createSseParser", () => {
   it("parses CRLF the same", () => {
     expect(createSseParser().push('id: 2\r\nevent: run\r\ndata: {}\r\n\r\n')).toEqual([{ id: "2", event: "run", data: "{}" }]);
   });
+  it("parses a CRLF whose \\r and \\n arrive in different chunks", () => {
+    const p = createSseParser();
+    expect(p.push("id: 3\r\ndata: {}\r")).toEqual([]);
+    expect(p.push("\n\r")).toEqual([]);
+    expect(p.push("\n")).toEqual([{ id: "3", event: "message", data: "{}" }]);
+  });
   it("handles a chunk cut inside the blank-line separator", () => {
     const p = createSseParser();
     expect(p.push("id: 1\ndata: x\n")).toEqual([]);

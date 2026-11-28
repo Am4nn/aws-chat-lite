@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { BUILT_IN } from "../agents/model.js";
 import { NotFound, ValidationError } from "../lib/errors.js";
+import { PICK_REFUSED } from "../models/privacy.js";
 import { startOrSteer } from "../runs/start.js";
 import { startThread } from "./start-thread.js";
 
@@ -56,6 +57,18 @@ describe("startThread", () => {
   it("hands the run its model pick; DeepSeek is fine for text alone", async () => {
     await startThread(me, "r", { text: "hi", clientId: "k1", model: "deepseek-pro" });
     expect(startOrSteer).toHaveBeenCalledWith(me, "r", "t1", { seq: 1 }, "deepseek-pro");
+  });
+
+  it("takes files on the first message through a message's own checks, and keeps DeepSeek off them", async () => {
+    const file = { key: "rooms/r/u1/f/cat.png", name: "cat.png", size: 10, type: "image/png" };
+    chat.admit.mockImplementation(async (_u, i: { text: string; attachments: unknown[] }) => ({ text: i.text, attachments: i.attachments }));
+    await startThread(me, "r", { text: "what is this", clientId: "k1", attachments: [file] });
+    expect(chat.admit).toHaveBeenCalledWith(me, { roomId: "r", text: "what is this", attachments: [file] });
+    expect(threads.createThread).toHaveBeenCalledWith(me, "r", expect.objectContaining({ admitted: { text: "what is this", attachments: [file] } }));
+    threads.createThread.mockClear();
+    await expect(startThread(me, "r", { text: "what is this", clientId: "k1", attachments: [file], model: "deepseek-pro" }))
+      .rejects.toThrow(new ValidationError(PICK_REFUSED));
+    expect(threads.createThread).not.toHaveBeenCalled();
   });
 
   it("refuses an unknown model or a blank first message before any thread is made", async () => {

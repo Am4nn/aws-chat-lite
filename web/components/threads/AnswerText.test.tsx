@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RoomTagsContext } from "@/lib/client/roomTags";
 import { AnswerText } from "./AnswerText";
 
 const motion = vi.hoisted(() => ({ reduced: false }));
@@ -11,6 +12,15 @@ const html = (text: string, streaming = false) =>
 describe("AnswerText", () => {
   beforeEach(() => { motion.reduced = false; });
 
+  it("links the room's chats but never a bare number, which an agent uses for issues and PRs as much as for threads", () => {
+    const tags = { roomId: "r1", threads: [{ number: 1, name: "pr-check" }], chats: [{ chatId: "c1", name: "general" }] };
+    const out = renderToStaticMarkup(
+      <RoomTagsContext value={tags}><AnswerText text="Commented on #1; told #general" streaming={false} members={[]} /></RoomTagsContext>,
+    );
+    expect(out).not.toContain("/r/r1/t/1");
+    expect(out).toContain("#1");
+    expect(out).toMatch(/<a [^>]*href="\/r\/r1\/c\/c1"[^>]*>#general<\/a>/);
+  });
   it("reads like a chat reply: the first line stays a paragraph, its markdown rendered", () => {
     const out = html("Yo @aman! Here's the rating for **chat-lite**:\n\n- fast");
     expect(out).not.toContain("<h2");

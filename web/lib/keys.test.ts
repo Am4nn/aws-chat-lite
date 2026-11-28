@@ -1,11 +1,17 @@
 import { describe, it, expect } from "vitest";
 import { isComposerShortcut, isPaletteShortcut } from "./keys";
 
-const key = (o: { key?: string; ctrlKey?: boolean; metaKey?: boolean; tag?: string; palette?: boolean }) => ({
+type Key = { key?: string; ctrlKey?: boolean; metaKey?: boolean; tag?: string; palette?: boolean; handled?: boolean; dialog?: boolean };
+const key = (o: Key) => ({
   key: o.key ?? "k",
   ctrlKey: !!o.ctrlKey,
   metaKey: !!o.metaKey,
-  target: { tagName: o.tag ?? "BODY", closest: (sel: string) => (o.palette && sel === "[cmdk-root]" ? {} : null) },
+  defaultPrevented: !!o.handled,
+  target: {
+    tagName: o.tag ?? "BODY",
+    closest: (sel: string) => (o.palette && sel === "[cmdk-root]" ? {} : null),
+    ownerDocument: { querySelector: (sel: string) => (o.dialog && sel === '[aria-modal="true"]' ? {} : null) },
+  },
 });
 
 describe("isPaletteShortcut", () => {
@@ -28,5 +34,9 @@ describe("isComposerShortcut", () => {
     expect(isComposerShortcut(key({ key: "/", tag: "INPUT" }))).toBe(false);
     expect(isComposerShortcut(key({ key: "/", ctrlKey: true }))).toBe(false);
     expect(isComposerShortcut(key({ key: "a" }))).toBe(false);
+  });
+  it("is ignored once something else handled the key, or while a dialog covers the composer", () => {
+    expect(isComposerShortcut(key({ key: "/", handled: true }))).toBe(false);
+    expect(isComposerShortcut(key({ key: "/", dialog: true }))).toBe(false);
   });
 });

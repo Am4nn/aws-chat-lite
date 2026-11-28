@@ -10,7 +10,8 @@ const fake = vi.hoisted(() => ({
   broadcast: vi.fn(async () => {}),
   routeSend: vi.fn(),
   files: {} as Record<string, { path: string; size: number; contentType: string; objectKey: string }>,
-  copy: vi.fn(async () => {}),
+  copy: vi.fn(async (_from: string, _to: string) => {}),
+  deleted: vi.fn(async (_keys: string[]) => {}),
 }));
 vi.mock("../../rooms/repo.js", () => ({
   roomDirectory: async () => ({
@@ -25,7 +26,7 @@ vi.mock("../../runs/repo.js", () => ({ runsRepo: () => ({ allEvents: async () =>
 vi.mock("../../chat/repo.js", () => ({ chatRepo: () => ({ send: fake.send }) }));
 vi.mock("../../live/broadcast.js", () => ({ broadcastToRoom: fake.broadcast }));
 vi.mock("../../workspace/repo.js", () => ({ workspaceRepo: () => ({ get: async (_room: string, path: string) => fake.files[path] }) }));
-vi.mock("../../workspace/storage.js", () => ({ copyObject: fake.copy }));
+vi.mock("../../workspace/storage.js", () => ({ copyObject: fake.copy, deleteObjects: fake.deleted }));
 vi.mock("../../threads/route.js", async (actual) => ({ ...await actual<object>(), routeSend: fake.routeSend }));
 
 const env = {
@@ -130,6 +131,12 @@ describe("room_post", () => {
     expect(fake.broadcast).not.toHaveBeenCalled();
   });
 
+  it("names the chat and what it posts on the step row and in the room's audit", () => {
+    expect(ROOM_POST.detail({ chat: "#general", text: " Deploy done, @bea " })).toBe("#general: Deploy done, @bea");
+    expect(ROOM_POST.detail({ chat: "general", text: "", images: ["images/cat.jpg", "b.png"] })).toBe("#general: images/cat.jpg, b.png");
+    expect(ROOM_POST.detail({ chat: "general" })).toBe("#general");
+  });
+
   it("asks with the chat and the start of the text", () => {
     expect(ROOM_POST.ask!({ chat: "general", text: "x".repeat(100) }, env)).toBe(`Post in #general: "${"x".repeat(80)}"?`);
   });
@@ -159,6 +166,39 @@ describe("room_post", () => {
       expect(await ROOM_POST.run({ chat: "general", text: "hi", images: ["images/cat.jpg"] }, env))
         .toEqual({ ok: false, output: expect.stringMatching(/^There's no room file images\/cat\.jpg\./) });
       expect(fake.send).not.toHaveBeenCalled();
+    });
+
+    it("deletes the copies it made when the post then fails, so no attachment outlives it", async () => {
+      fake.send.mockRejectedValue(new Gone("This chat is archived."));
+      expect(await ROOM_POST.run({ chat: "general", text: "hi", images: ["images/cat.jpg"] }, env))
+        .toEqual({ ok: false, output: "This chat is archived." });
+      const [[, to]] = fake.copy.mock.calls as unknown as [string, string][];
+      expect(fake.deleted).toHaveBeenCalledWith([to]);
+    });
+
+    it("deletes the copies already made when a later one fails", async () => {
+      fake.files["b.png"] = { path: "b.png", size: 10, contentType: "image/png", objectKey: "workspaces/R/o4" };
+      fake.copy.mockImplementation(async (from: string) => {
+        if (from === "workspaces/R/o4") throw new Error("S3 is down");
+      });
+      await expect(ROOM_POST.run({ chat: "general", text: "hi", images: ["images/cat.jpg", "b.png"] }, env)).rejects.toThrow("S3 is down");
+      const copied = (fake.copy.mock.calls as unknown as [string, string][]).find(([from]) => from === "workspaces/R/o1")![1];
+      expect(fake.deleted).toHaveBeenCalledWith([copied]);
+      expect(fake.send).not.toHaveBeenCalled();
+    });
+
+    it("pins each image's stored object into the approval, and refuses one replaced while it waited", async () => {
+      const pinned = await ROOM_POST.pinned!({ chat: "general", text: "hi", images: ["images/cat.jpg"] }, env);
+      expect(pinned).toEqual({ chat: "general", text: "hi", images: ["images/cat.jpg"], imageObjects: { "images/cat.jpg": "workspaces/R/o1" } });
+      expect(await ROOM_POST.pinned!({ chat: "general", text: "hi" }, env)).toEqual({ chat: "general", text: "hi" });
+      expect((await ROOM_POST.run(pinned, env)).ok).toBe(true);
+      fake.copy.mockClear();
+      fake.files["images/cat.jpg"] = { ...fake.files["images/cat.jpg"]!, objectKey: "workspaces/R/o9" };
+      expect(await ROOM_POST.run(pinned, env)).toEqual({
+        ok: false, output: "images/cat.jpg changed after the post was approved, so nothing was posted. Ask again to post the new one.",
+      });
+      expect(fake.copy).not.toHaveBeenCalled();
+      expect(fake.send).toHaveBeenCalledOnce();
     });
 
     it("asks with the images it would attach", () => {

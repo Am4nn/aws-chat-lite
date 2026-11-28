@@ -7,6 +7,7 @@ import type { Chat } from "@/lib/types";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { useToast } from "@/components/overlays/Toast";
+import { useNavigate } from "@/components/shell/NavPending";
 
 /** Shows the name as the server will store it (lowercase, dashes) while you type. */
 const preview = (name: string) => name.trim().toLowerCase().replace(/\s+/g, "-");
@@ -16,6 +17,7 @@ type Named = Pick<Chat, "chatId" | "name">;
 /** A new chat's name, which opens it once made, or a new name for `chat`, which stays where you are. */
 export function ChatNameForm({ roomId, chat, onDone }: { roomId: string; chat?: Named; onDone: () => void }) {
   const router = useRouter();
+  const navigate = useNavigate();
   const toast = useToast();
   const [name, setName] = useState(chat?.name ?? "");
   const [error, setError] = useState("");
@@ -35,7 +37,7 @@ export function ChatNameForm({ roomId, chat, onDone }: { roomId: string; chat?: 
         const created = await bff<Named>(`/bff/api/rooms/${roomId}/chats`, { body });
         toast(`#${created.name} created`);
         onDone();
-        router.push(`/r/${roomId}/c/${created.chatId}`);
+        navigate(`/r/${roomId}/c/${created.chatId}`);
       }
       router.refresh();
     } catch (err) {

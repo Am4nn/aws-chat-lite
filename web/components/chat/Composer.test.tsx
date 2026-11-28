@@ -133,6 +133,18 @@ describe("Composer drafts", () => {
     first.unmount();
     expect(inChat("c1").box().value).toBe("my draft");
   });
+
+  it("puts the caret after a restored draft, so a tag added before any click goes at its end", () => {
+    const first = inChat("c1");
+    fireEvent.change(first.box(), { target: { value: "half", selectionStart: 4 } });
+    first.unmount();
+    const handle = createRef<ComposerHandle>();
+    render(<Composer ref={handle} draftKey="c1" members={[]} meId="u1" onSend={() => {}} onModeChange={() => {}} onTyping={() => {}} />);
+    const box = screen.getByRole("combobox") as HTMLTextAreaElement;
+    expect(box.selectionStart).toBe(4);
+    act(() => handle.current!.insertTag("#docs"));
+    expect(box.value).toBe("half #docs ");
+  });
 });
 
 describe("Composer tag insert", () => {

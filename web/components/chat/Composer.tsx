@@ -121,13 +121,17 @@ export function Composer({
 
   const editing = mode?.kind === "edit" ? mode.message : undefined;
   // The draft comes back after mount, not in the first render, which must match the server's (it has no sessionStorage).
+  // A layout effect puts it in before the first paint, so the box never shows empty and then grows to fit it. The caret
+  // goes after it, where a `#tag` added before any click belongs.
   const restored = useRef(false);
   const unsent = editing ? draft : text;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!draftKey) return;
     if (restored.current) return saveDraft(draftKey, unsent);
     restored.current = true;
-    setText(readDraft(draftKey));
+    const saved = readDraft(draftKey);
+    setText(saved);
+    setCaret(saved.length);
   }, [draftKey, unsent]);
   const trimmed = text.trim();
   const bareTag = routesTags && !editing && !uploads?.uploads.length && !!tags && onlyThreadTags(trimmed, tags);

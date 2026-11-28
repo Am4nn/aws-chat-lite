@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { motion } from "motion/react";
 import type { LucideIcon } from "lucide-react";
 import { useIsNarrow } from "@/lib/client/useIsPhone";
@@ -14,7 +14,8 @@ type PanelTab = { id: string; label: string; icon: LucideIcon; content: ReactNod
  * Labels would crowd the tab bar, so every tab is an icon, named on hover and to screen readers; the shown panel is
  * named by its tab, and its sections head themselves. The tab bar is one Tab stop; arrow keys, Home and End move along it.
  * On a phone it is an overlay instead, sliding in from the right edge (`overlayOpen`), and CSS decides which form
- * shows, so the first paint is right before any script runs.
+ * shows, so the first paint is right before any script runs. Opened that way it takes focus, since the chat behind is
+ * inert, and closing it hands focus back to what opened it, unless it closed by leading to another page.
  * Closed, it is inert: hidden from screen readers and out of the tab order, so focus never lands on invisible buttons.
  */
 export function Panel({ open, overlayOpen, active, onActiveChange, tabs }: {
@@ -25,6 +26,24 @@ export function Panel({ open, overlayOpen, active, onActiveChange, tabs }: {
   const panelId = useId();
   const tabId = (id: string) => `${panelId}-tab-${id}`;
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const opener = useRef<HTMLElement | null>(null);
+
+  // Focus moves in from a layout effect, before a tab's own effects run (search focuses its field)...
+  useLayoutEffect(() => {
+    if (!narrow || !overlayOpen) return;
+    opener.current = document.activeElement as HTMLElement | null;
+    buttons.current.find((b) => b?.tabIndex === 0)?.focus();
+  }, [narrow, overlayOpen]);
+  // ...and goes back from a passive one: React puts back the focus it saw before a commit once the DOM is updated,
+  // which would undo a move made in a layout cleanup.
+  useEffect(() => {
+    if (!narrow || !overlayOpen) return;
+    const openedOn = window.location.pathname;
+    return () => {
+      if (window.location.pathname === openedOn) opener.current?.focus();
+    };
+  }, [narrow, overlayOpen]);
 
   function onKeyDown(e: KeyboardEvent) {
     const at = tabs.indexOf(current);

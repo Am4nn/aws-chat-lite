@@ -28,7 +28,7 @@ function worker({ windows = [], endpoint = FCM, responses = [] }: { windows?: Wi
       },
     },
   };
-  runInNewContext(SCRIPT, { self, URL, fetch });
+  runInNewContext(SCRIPT, { self, URL, fetch, atob });
   async function dispatch(type: string, event: object) {
     const waited: Promise<unknown>[] = [];
     handlers.get(type)!({ ...event, waitUntil: (p: Promise<unknown>) => waited.push(p) });
@@ -96,11 +96,15 @@ describe("service worker", () => {
     expect(fetch.mock.calls).toEqual([["/bff/api/me/push", expect.objectContaining(saved)]]);
   });
 
-  it("without the old subscription, the server key comes from the API; a new one the browser made is saved as is", async () => {
-    const asked = worker({ responses: [Response.json({ publicKey: "BKey" })] });
+  it("without the old subscription, the server key comes from the API as bytes; a new one the browser made is saved as is", async () => {
+    const asked = worker({ responses: [Response.json({ publicKey: "BAEC_-8" })] });
     await asked.dispatch("pushsubscriptionchange", {});
     expect(asked.fetch.mock.calls[0][0]).toBe("/bff/api/push/key");
-    expect(asked.self.registration.pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: "BKey" });
+    const [[{ userVisibleOnly, applicationServerKey }]] = asked.self.registration.pushManager.subscribe.mock.calls as unknown as [[{
+      userVisibleOnly: boolean; applicationServerKey: Uint8Array;
+    }]];
+    expect(userVisibleOnly).toBe(true);
+    expect([...applicationServerKey]).toEqual([4, 1, 2, 255, 239]);
     const given = worker();
     await given.dispatch("pushsubscriptionchange", { newSubscription: { toJSON: () => RENEWED } });
     expect(given.self.registration.pushManager.subscribe).not.toHaveBeenCalled();

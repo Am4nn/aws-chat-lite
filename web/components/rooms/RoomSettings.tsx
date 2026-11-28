@@ -23,13 +23,19 @@ export function RoomSettings({ roomId, approvalTimeoutMin, approvalMode, postCap
   onChange: (minutes: number) => void; onModeChange: (mode: ApprovalMode) => void; onCapChange: (cap: number) => void;
 }) {
   const toast = useToast();
+  // The mode being saved shows at once, and further presses wait for it, so one press is one change.
+  const [savingMode, setSavingMode] = useState<ApprovalMode | null>(null);
 
   async function setMode(mode: ApprovalMode) {
+    if (savingMode) return;
+    setSavingMode(mode);
     try {
       const res = await bff<{ approvalMode: ApprovalMode }>(`/bff/api/rooms/${roomId}/approval-mode`, { method: "PUT", body: { mode } });
       onModeChange(res.approvalMode);
     } catch (e) {
       toast(errorText(e), "error");
+    } finally {
+      setSavingMode(null);
     }
   }
 
@@ -39,7 +45,7 @@ export function RoomSettings({ roomId, approvalTimeoutMin, approvalMode, postCap
         ? <Bar className="h-10 rounded-xl motion-safe:animate-pulse" />
         : (
           <div className="flex flex-col gap-2">
-            <ModeRow mode={approvalMode} manage={manage} onPick={(mode) => void setMode(mode)} />
+            <ModeRow mode={savingMode ?? approvalMode} manage={manage} onPick={(mode) => void setMode(mode)} />
             <NumberRow
               icon={<MessageSquare aria-hidden="true" size={13} className="shrink-0 text-text-3" />} before="Agents post up to" after="times a run"
               view={postCap} value={postCap} manage={manage} inputLabel="Post cap per run, 1 to 50" editLabel="Change the post cap"

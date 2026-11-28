@@ -12,7 +12,7 @@ import { runsRepo } from "../../runs/repo.js";
 import { tagNames, tagNumbers } from "../../threads/route.js";
 import type { Agent, RunEvent, ThreadSummary } from "../../threads/types.js";
 import { workspaceRepo } from "../../workspace/repo.js";
-import { copyObject } from "../../workspace/storage.js";
+import { copyObject, deleteObjects } from "../../workspace/storage.js";
 import type { StoredFile } from "../../workspace/types.js";
 import { answer } from "../answer.js";
 import type { Tool, ToolEnv } from "../types.js";
@@ -60,18 +60,42 @@ function imageRefusal(path: string, file: StoredFile | undefined): string | null
 }
 
 /**
- * Copies a room image (server side) to an attachment of its own, so the post outlives the file being changed or
- * deleted. The file is read again because an approval may have kept the post waiting since the check.
+ * The room images a post attaches, read again because an approval may have kept the post waiting since the check. An
+ * approved post names the stored object each image had when it was asked (`imageObjects`), so an image replaced
+ * during the wait is refused rather than posted unseen.
  */
-async function attachImage(roomId: string, path: string): Promise<Attachment> {
-  const file = await workspaceRepo().get(roomId, path);
-  const refused = imageRefusal(path, file);
-  if (refused) throw new ValidationError(refused);
-  const { objectKey, size, contentType } = file!;
-  const name = path.split("/").at(-1)!;
-  const key = attachmentKey(roomId, "agent", name);
-  await copyObject(objectKey, key);
-  return { key, name, size, type: contentType };
+async function postFiles(roomId: string, input: Record<string, unknown>): Promise<StoredFile[]> {
+  const asked = (input.imageObjects ?? {}) as Record<string, unknown>;
+  return Promise.all(postImages(input).map(async (path) => {
+    const file = await workspaceRepo().get(roomId, path);
+    const refused = imageRefusal(path, file);
+    if (refused) throw new ValidationError(refused);
+    if (path in asked && asked[path] !== file!.objectKey) {
+      throw new ValidationError(`${path} changed after the post was approved, so nothing was posted. Ask again to post the new one.`);
+    }
+    return file!;
+  }));
+}
+
+/**
+ * Copies room images (server side) to attachments of the post's own, so the post outlives the files being changed or
+ * deleted. The copies belong to the post alone, so `post` failing deletes them again.
+ */
+async function withCopies(roomId: string, files: StoredFile[], post: (attachments: Attachment[]) => Promise<string>): Promise<string> {
+  const attachments = files.map(({ path, size, contentType }) => {
+    const name = path.split("/").at(-1)!;
+    return { key: attachmentKey(roomId, "agent", name), name, size, type: contentType };
+  });
+  const copies = await Promise.allSettled(files.map((f, i) => copyObject(f.objectKey, attachments[i]!.key)));
+  const copied = attachments.filter((_, i) => copies[i]!.status === "fulfilled").map((a) => a.key);
+  try {
+    const failed = copies.find((c) => c.status === "rejected");
+    if (failed) throw failed.reason;
+    return await post(attachments);
+  } catch (e) {
+    if (copied.length) await bestEffort("post copies cleanup", () => deleteObjects(copied));
+    throw e;
+  }
 }
 
 /** Only a people chat takes a post: a thread's messages go to its agent. */
@@ -129,24 +153,35 @@ export const ROOM_POST: Tool = {
   },
   kind: "room_post",
   write: true,
-  detail: (input) => `#${chatName(input)}`,
+  detail: (input) => {
+    const what = postText(input) || postImages(input).join(", ");
+    return what ? `#${chatName(input)}: ${what}` : `#${chatName(input)}`;
+  },
   check: refusal,
   ask: (input) => {
     const text = postText(input) && `"${postText(input).slice(0, 80)}"`;
     const images = postImages(input).join(", ");
     return `Post in #${chatName(input)}: ${[text, images].filter(Boolean).join(" with ")}?`;
   },
+  pinned: async (input, env) => {
+    const images = postImages(input);
+    if (!images.length) return input;
+    const files = workspaceRepo();
+    const objects = await Promise.all(images.map(async (path) => [path, (await files.get(env.room.roomId, path))?.objectKey]));
+    return { ...input, imageObjects: Object.fromEntries(objects) };
+  },
   run: (input, env) => answer(async () => {
     const { roomId, threadId, threadNumber, agentName } = env.room;
     const chat = peopleChat((await roomDirectory(roomId)).chats, chatName(input));
     if (!chat) throw new NotFound(`There's no chat #${chatName(input)} here.`);
     const text = postText(input);
-    const attachments = await Promise.all(postImages(input).map((path) => attachImage(roomId, path)));
-    const message = await chatRepo().send(
-      { userId: "agent", username: agentName }, { roomId, chatId: chat.chatId, clientId: `agent-${randomUUID()}`, text },
-      { text, attachments }, { system: true, agentPost: { threadId, number: threadNumber } },
-    );
-    await bestEffort("message.new broadcast", () => broadcastToRoom(roomId, { type: "message.new", message }));
-    return `Posted in #${chat.name} (message ${message.seq}).`;
+    return withCopies(roomId, await postFiles(roomId, input), async (attachments) => {
+      const message = await chatRepo().send(
+        { userId: "agent", username: agentName }, { roomId, chatId: chat.chatId, clientId: `agent-${randomUUID()}`, text },
+        { text, attachments }, { system: true, agentPost: { threadId, number: threadNumber } },
+      );
+      await bestEffort("message.new broadcast", () => broadcastToRoom(roomId, { type: "message.new", message }));
+      return `Posted in #${chat.name} (message ${message.seq}).`;
+    });
   }),
 };
