@@ -1,9 +1,10 @@
 import { DeleteCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
-import { docClient, queryAll, tableName, withoutKeys } from "../lib/db.js";
+import { conditionFailed, docClient, queryAll, tableName, withoutKeys } from "../lib/db.js";
 import { subscriptionId } from "./endpoints.js";
 import type { PushSubscriptionInput, StoredSubscription } from "./types.js";
 
 const MAX_DEVICES = 10;
+const MAX_FAILURES = 5;
 
 export const userPk = (userId: string) => `USER#${userId}`;
 const subscriptionKey = (userId: string, id: string) => ({ pk: userPk(userId), sk: `PUSH#${id}` });
@@ -28,6 +29,22 @@ export function pushRepo() {
     await db.send(new DeleteCommand({ TableName, Key: subscriptionKey(userId, id) }));
   };
 
+  /**
+   * Writes back, or deletes, a device as it was read. Every save refreshes `createdAt`, so the condition leaves alone a
+   * device saved again since the read (its count starts over) or removed. Two deliveries failing at once can count as
+   * one, which only puts the drop off by a send.
+   */
+  async function unlessChanged(sub: StoredSubscription, write: "put" | "delete") {
+    const condition = { ConditionExpression: "createdAt = :read", ExpressionAttributeValues: { ":read": sub.createdAt } };
+    const Key = subscriptionKey(sub.userId, sub.id);
+    try {
+      if (write === "put") await db.send(new PutCommand({ TableName, Item: { ...Key, ...sub }, ...condition }));
+      else await db.send(new DeleteCommand({ TableName, Key, ...condition }));
+    } catch (e) {
+      if (!conditionFailed(e)) throw e;
+    }
+  }
+
   return {
     /**
      * Keyed by the endpoint, so a browser that subscribes again overwrites its own item. Saving refreshes
@@ -50,6 +67,16 @@ export function pushRepo() {
     },
 
     remove,
+
+    /** A device whose sends keep failing is as good as gone, though its push service never said so. */
+    async failed(sub: StoredSubscription): Promise<void> {
+      const failures = (sub.failures ?? 0) + 1;
+      await (failures >= MAX_FAILURES ? unlessChanged(sub, "delete") : unlessChanged({ ...sub, failures }, "put"));
+    },
+
+    async delivered({ failures, ...sub }: StoredSubscription): Promise<void> {
+      if (failures) await unlessChanged(sub, "put");
+    },
 
     async forUsers(userIds: string[]): Promise<StoredSubscription[]> {
       return (await Promise.all(userIds.map(ofUser))).flat();

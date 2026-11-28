@@ -365,6 +365,16 @@ describe("rooms repo on Floci", () => {
     expect((await repo.listMyRooms(member.userId)).find((r) => r.roomId === roomId)).toMatchObject({ mentions: 1 });
   });
 
+  it("the view counts a thread's mentions for me until I read it", async () => {
+    const { owner, member, roomId } = await roomWithMember();
+    const { thread } = await threadsRepo().createThread(owner, roomId, { text: "notes", clientId: randomUUID() });
+    const at = { roomId, chatId: thread.threadId };
+    const { seq } = await chatRepo().send(owner, { ...at, clientId: "m", text: "look @member" });
+    expect((await repo.getRoomView(roomId, member.userId)).threadMentions).toEqual({ [thread.threadId]: 1 });
+    await chatRepo().markRead(member, { ...at, seq });
+    expect((await repo.getRoomView(roomId, member.userId)).threadMentions).toEqual({});
+  });
+
   it("members show online from their presence, with when they were last seen", async () => {
     const { owner, member, roomId } = await roomWithMember();
     await markConnected(member.userId);

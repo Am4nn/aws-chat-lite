@@ -11,7 +11,8 @@ let lambda: LambdaClient | undefined;
  */
 export async function enqueuePush(job: PushJob): Promise<void> {
   const FunctionName = process.env.PUSH_FN_NAME;
-  if (!FunctionName || ("userIds" in job && !job.userIds.length)) return;
+  // An approval naming nobody still goes: the worker then asks the whole room.
+  if (!FunctionName || (job.kind !== "approval" && !job.userIds.length)) return;
   await bestEffort("push enqueue", () => (lambda ??= new LambdaClient({})).send(new InvokeCommand({
     FunctionName, InvocationType: "Event", Payload: new TextEncoder().encode(JSON.stringify(job)),
   })));

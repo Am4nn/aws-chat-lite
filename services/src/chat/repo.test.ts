@@ -149,10 +149,44 @@ describe("mention pushes", () => {
     expect(pushed).toMatchObject([{ kind: "mention", seq: 1, text: "@cy @bea hi", userIds: ["u2"] }]);
   });
 
-  it("a copy of a message sent elsewhere tells no one again", async () => {
+  it("a copy of a message sent elsewhere tells no one again, and says it is a copy", async () => {
     roomOfThree(stored());
-    await chatRepo().send(me, { ...at, clientId: "k", text: "@bea" }, { text: "@bea", attachments: [] }, { copy: true });
+    const copy = await chatRepo().send(me, { ...at, clientId: "k", text: "@bea" }, { text: "@bea", attachments: [] }, { copy: true });
     expect(pushed).toEqual([]);
+    expect(copy).toMatchObject({ copy: true, mentions: ["u2"] });
+  });
+});
+
+describe("reply pushes", () => {
+  const bea = { userId: "u2", username: "bea" };
+  const cy = { userId: "u3", username: "cy" };
+  const replying = (quoted: object, text: string, opts?: { copy?: boolean }) => {
+    fakeTable(stored(quoted), (c) => (c instanceof QueryCommand ? { Items: [me, bea, cy] } : { Attributes: { lastSeq: 2 } }));
+    return chatRepo().send(me, { ...at, clientId: "k", text, replyToSeq: 1 }, { text, attachments: [] }, opts);
+  };
+  const byBea = { authorId: "u2", authorName: "bea" };
+
+  it("tells the author of the message replied to", async () => {
+    await replying(byBea, "agreed");
+    expect(pushed).toEqual([
+      { kind: "mention", roomId: "r1", chatId: "c1", seq: 2, authorName: "ann", text: "agreed", everyone: false, userIds: [] },
+      { kind: "reply", roomId: "r1", chatId: "c1", seq: 2, authorName: "ann", text: "agreed", userIds: ["u2"] },
+    ]);
+  });
+
+  it("tells no one for a reply to your own message, an agent's or a schedule's, or a copy", async () => {
+    await replying({}, "and another thing");
+    await replying({ authorId: "agent", authorName: "scout" }, "thanks");
+    await replying({ authorId: "schedule", authorName: "schedule" }, "on it");
+    await replying(byBea, "agreed", { copy: true });
+    expect(pushed.filter((j) => (j as { kind: string }).kind === "reply")).toEqual([]);
+  });
+
+  it("a reply that mentions its author, or everyone, sends the mention alone", async () => {
+    await replying(byBea, "@bea agreed");
+    await replying(byBea, "@everyone agreed");
+    expect(pushed).toMatchObject([{ kind: "mention", userIds: ["u2"] }, { kind: "mention", everyone: true, userIds: ["u2", "u3"] }]);
+    expect(pushed).toHaveLength(2);
   });
 });
 

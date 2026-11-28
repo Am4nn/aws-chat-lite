@@ -1,6 +1,8 @@
 import { createECDH, randomBytes, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { chatRepo } from "../chat/repo.js";
 import { roomsRepo } from "../rooms/repo.js";
+import { threadsRepo } from "../threads/repo.js";
 import { queryAll } from "../lib/db.js";
 import { deliver } from "./delivery/handler.js";
 import { pushRepo } from "./repo.js";
@@ -66,6 +68,29 @@ describe("push repo on Floci", () => {
     expect(await repo.forUsers([userId])).toEqual([]);
   });
 
+  it("a device that fails five sends in a row is forgotten; one that works or is saved again (even at the fifth) starts over", async () => {
+    const { userId } = user("aman");
+    const sub = device(1);
+    await repo.save(userId, sub);
+    const stored = async () => (await repo.forUsers([userId]))[0];
+    for (let n = 0; n < 4; n++) await repo.failed(await stored());
+    expect((await stored()).failures).toBe(4);
+    await repo.delivered(await stored());
+    expect((await stored()).failures).toBeUndefined();
+    for (let n = 0; n < 3; n++) await repo.failed(await stored());
+    const read = await stored();
+    await repo.save(userId, sub);
+    await repo.failed(read);
+    expect((await stored()).failures).toBeUndefined();
+    for (let n = 0; n < 4; n++) await repo.failed(await stored());
+    const fourth = await stored();
+    await repo.save(userId, sub);
+    await repo.failed(fourth);
+    expect(await repo.forUsers([userId])).toHaveLength(1);
+    for (let n = 0; n < 5; n++) await repo.failed(await stored());
+    expect(await repo.forUsers([userId])).toEqual([]);
+  });
+
   it("deliver, faked, records one note per device of each member it targets", async () => {
     const rooms = roomsRepo();
     const [owner, bea] = [user("aman"), user("bea")];
@@ -86,5 +111,20 @@ describe("push repo on Floci", () => {
       tag: `chat-${generalChatId}`, urgency: "normal",
     });
     expect(await pushed(outsider.userId)).toEqual([]);
+  });
+
+  it("a reply in a thread, sent for real, reaches the author replied to with a link to the thread", async () => {
+    const rooms = roomsRepo();
+    const [owner, bea] = [user("aman"), user("bea")];
+    const { roomId } = await rooms.createRoom(owner, "dev");
+    await rooms.acceptInvite((await rooms.rotateInvite(roomId, owner.userId)).code, bea);
+    await repo.save(owner.userId, device("phone"));
+    const { thread, message } = await threadsRepo().createThread(owner, roomId, { text: "look into this", clientId: randomUUID() });
+    const reply = await chatRepo().send(bea, { roomId, chatId: thread.threadId, clientId: randomUUID(), text: "on it", replyToSeq: message.seq });
+    await deliver({ kind: "reply", roomId, chatId: thread.threadId, seq: reply.seq, authorName: "bea", text: "on it", userIds: [owner.userId] });
+    expect((await pushed(owner.userId)).map((p) => p.note)).toEqual([{
+      title: `bea replied to you in #${thread.name}`, body: "dev: on it", url: `/r/${roomId}/t/${thread.number}`,
+      tag: `thread-${thread.threadId}`, urgency: "normal",
+    }]);
   });
 });

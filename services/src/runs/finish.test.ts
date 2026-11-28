@@ -21,7 +21,12 @@ vi.mock("./repo.js", () => ({
     getRun: async () => fake.stored,
   }),
 }));
-vi.mock("../threads/repo.js", () => ({ threadsRepo: () => ({ threadById: async () => undefined }) }));
+vi.mock("../threads/repo.js", () => ({
+  threadsRepo: () => ({
+    threadById: async () => undefined,
+    participants: async (roomId: string, number: number) => (roomId === "R" && number === 7 ? ["u-aman", "u-bea"] : []),
+  }),
+}));
 vi.mock("../workspace/session.js", () => ({ closeSandbox: async () => {} }));
 vi.mock("../live/broadcast.js", () => ({ broadcastToRoom: async () => {} }));
 vi.mock("./notify.js", () => ({ notifyRun: async () => {} }));
@@ -29,7 +34,7 @@ vi.mock("../push/enqueue.js", () => ({ enqueuePush: async (job: unknown) => void
 
 const run: Run = {
   runId: "RUN", roomId: "R", threadId: "T", number: 7, agentId: "agent", status: "running", pick: "auto", pickBy: "default", model: "fake",
-  startedBy: "aman", startedById: "u-aman", startedAt: "2026-11-11T10:00:00.000Z", deadAt: "2026-11-11T11:00:00.000Z",
+  startedBy: "aman", startedAt: "2026-11-11T10:00:00.000Z", deadAt: "2026-11-11T11:00:00.000Z",
   firstSeq: 1, seenSeq: 1, steps: 1, costMicros: 10,
 };
 const opts = { seenSeq: 1, force: false };
@@ -43,26 +48,26 @@ beforeEach(() => {
 });
 
 describe("finishRun", () => {
-  it("tells the run's starter it finished, with the answer's first line", async () => {
+  it("tells everyone who wrote in the thread it finished, with the answer's first line", async () => {
     await finishRun(run, { status: "done" }, opts);
     expect(fake.pushed).toEqual([{
-      kind: "run", roomId: "R", threadId: "T", number: 7, status: "done", summary: "Here it is.", userIds: ["u-aman"],
+      kind: "run", roomId: "R", threadId: "T", number: 7, status: "done", summary: "Here it is.", userIds: ["u-aman", "u-bea"],
     }]);
   });
 
-  it("tells the starter why a run failed", async () => {
+  it("tells them why a run failed", async () => {
     await finishRun(run, { status: "capped", reason: "The room's budget is used up." }, opts);
-    expect(fake.pushed).toMatchObject([{ status: "capped", reason: "The room's budget is used up.", userIds: ["u-aman"] }]);
+    expect(fake.pushed).toMatchObject([{ status: "capped", reason: "The room's budget is used up.", userIds: ["u-aman", "u-bea"] }]);
   });
 
-  it("tells the starter who stopped their run, but not when they stopped it themselves", async () => {
-    fake.stored = { stopRequestedBy: "bea" };
+  it("tells them who stopped the run, except the one who stopped it", async () => {
+    fake.stored = { stopRequestedBy: "bea", stopRequestedById: "u-bea" };
     await finishRun(run, { status: "stopped", reason: "Stopped by bea." }, opts);
     expect(fake.pushed).toMatchObject([{ status: "stopped", stoppedBy: "bea", userIds: ["u-aman"] }]);
     fake.pushed = [];
-    fake.stored = { stopRequestedBy: "aman" };
+    fake.stored = { stopRequestedBy: "aman", stopRequestedById: "u-aman" };
     await finishRun(run, { status: "stopped", reason: "Stopped by aman." }, opts);
-    expect(fake.pushed).toEqual([]);
+    expect(fake.pushed).toMatchObject([{ stoppedBy: "aman", userIds: ["u-bea"] }]);
   });
 
   it("stores the images the run made on its answer", async () => {

@@ -23,6 +23,8 @@ interface RoomView {
   chats: { chatId: string; name: string; lastSeq: number; unread: number; mentions: number; muted: boolean; archived: boolean }[];
   members: { userId: string; username: string; role: Role; online: boolean; lastSeen?: string }[];
   threads: ThreadSummary[];
+  /** My unread mentions per thread, for the threads that have any. */
+  threadMentions: Record<string, number>;
   budget: Budget;
   defaultModel: ModelPick;
   /** The model picker, as this stage offers it. */
@@ -275,6 +277,10 @@ export function roomsRepo() {
           return { ...m, online: isOnline(presence, now), ...(presence && { lastSeen: presence.lastSeen }) };
         }),
         threads: directory.threads,
+        threadMentions: Object.fromEntries(directory.threads.flatMap((t) => {
+          const mentions = Number(reads.get(t.threadId)?.mentions ?? 0);
+          return mentions > 0 ? [[t.threadId, mentions]] : [];
+        })),
         budget: budgetOf(month, meta, usage),
         defaultModel: (meta.defaultModel as ModelPick | undefined) ?? "auto",
         models: modelOptions(process.env.STAGE ?? ""),

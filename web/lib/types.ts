@@ -21,6 +21,8 @@ export type RoomView = {
   chats: Chat[];
   members: Member[];
   threads: ThreadSummary[];
+  /** My unread mentions per thread, for the threads that have any. */
+  threadMentions: Record<string, number>;
   budget: Budget;
   defaultModel: ModelPick;
   models: ModelOption[];
@@ -52,6 +54,8 @@ export type Message = {
   mentions: string[];
   everyone: boolean;
   threadRef?: { kind: "started"; threadId: string } | { kind: "delivered"; threads: { threadId: string }[] };
+  /** The server's copy, in a thread, of a channel message whose mentions were counted on the original. */
+  copy?: true;
   agentPost?: { threadId: string; number: number };
   agent?: { runId: string; status: RunEndStatus; reason?: string; steps: number; costMicros: number; ms: number; model: string; pick: ModelPick; firstSeq: number; images?: GeneratedImage[] };
   /** How many times the message has changed (edit, delete, reaction); absent until the first change. */

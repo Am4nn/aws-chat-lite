@@ -232,8 +232,9 @@ describe("asksFirst", () => {
   });
 
   it.each([["github"], ["attachment"], ["sandbox"], ["mcp:test"]] as const)(
-    "always asks before a post from a thread holding %s, since a channel's chat reaches any model a later thread runs", (source) => {
-      for (const rules of [ask, auto, bypass]) expect(asksFirst(roomTool("room_post", "room_post"), [source, "room"], rules)).toBe(true);
+    "asks before a post from a thread holding %s in Ask and Auto, but not in Bypass", (source) => {
+      for (const rules of [ask, auto]) expect(asksFirst(roomTool("room_post", "room_post"), [source, "room"], rules)).toBe(true);
+      expect(asksFirst(roomTool("room_post", "room_post"), [source, "room"], bypass)).toBe(false);
     },
   );
 

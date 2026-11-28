@@ -28,7 +28,12 @@ vi.mock("./repo.js", () => ({
   }),
 }));
 vi.mock("./notify.js", () => ({ notifyRun: async () => {} }));
-vi.mock("../threads/repo.js", () => ({ threadsRepo: () => ({ threadById: async () => ({ taint: fake.taint }) }) }));
+vi.mock("../threads/repo.js", () => ({
+  threadsRepo: () => ({
+    threadById: async () => ({ taint: fake.taint }),
+    participants: async (roomId: string, number: number) => (roomId === "R" && number === 7 ? ["u-aman", "u-bea"] : []),
+  }),
+}));
 vi.mock("./steps.js", async (actual) => ({
   ...await actual<object>(), limitsReached: async () => null, models: () => ({ servedBy: () => "fake" }),
   roomConnections: async (roomId: string) => ({
@@ -99,14 +104,17 @@ describe("gateOf", () => {
     });
   });
 
-  it("asks before a post from a private thread in Bypass, its whole text on the card", async () => {
+  it("asks before a post from a private thread in Auto but not in Bypass, its whole text on the card", async () => {
     const posting = { ...run, model: "claude-sonnet-5-5", agent: { tools: ["room_post"] } } as RoutedRun;
     const text = `Release notes: ${"x".repeat(200)}`;
     const post = { id: "c6", name: "room_post", input: { chat: "general", text } };
-    fake.room = { approvalMode: "bypass" };
+    fake.room = { approvalMode: "auto" };
     fake.taint = ["room"];
     expect(await gateOf(posting, post, [])).toEqual({ asks: false });
     fake.taint = ["github"];
+    fake.room = { approvalMode: "bypass" };
+    expect(await gateOf(posting, post, [])).toEqual({ asks: false });
+    fake.room = { approvalMode: "auto" };
     expect(await gateOf(posting, post, [])).toEqual({
       asks: true, timeoutSec: 600, title: `Post in #general: "${text.slice(0, 80)}"?`, input: { chat: "general", text },
     });
@@ -132,11 +140,13 @@ describe("gateOf", () => {
 });
 
 describe("requestApproval", () => {
-  it("tells the room once, the first time the approval is logged", async () => {
+  it("tells the thread's people once, the first time the approval is logged", async () => {
     await requestApproval(run, call, 3, gate, "cb");
     await requestApproval(run, call, 3, gate, "cb");
     expect(fake.events.filter((e) => e.type === "approval.requested")).toHaveLength(1);
-    expect(fake.pushed).toEqual([{ kind: "approval", roomId: "R", threadId: "T", number: 7, runId: "RUN", step: 3, title: gate.title }]);
+    expect(fake.pushed).toEqual([{
+      kind: "approval", roomId: "R", threadId: "T", number: 7, runId: "RUN", step: 3, title: gate.title, userIds: ["u-aman", "u-bea"],
+    }]);
     expect(fake.woken).toEqual([]);
   });
 

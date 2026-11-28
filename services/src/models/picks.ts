@@ -3,7 +3,7 @@ import { modelOptions, pickInfo, type ModelPick } from "./catalog.js";
 import { isPrivate, type TaintSource } from "./privacy.js";
 
 export const ROUTER_PROMPT =
-  "Pick the model for this team-chat request. Reply with one word. haiku: greetings, small talk, quick facts, short rewrites or summaries. sonnet: code, debugging, tools, analysis, planning, or anything with several steps. If unsure, reply sonnet.";
+  "Pick the model for this team-chat request. Reply with one word. haiku: greetings, small talk, quick facts, short rewrites or summaries. sonnet: code, debugging, tools, analysis, planning, asks to post, message or tag people, make images or do anything in the room, or anything with several steps. If unsure, reply sonnet.";
 
 export function parsePick(raw: unknown, stage: string): ModelPick | undefined {
   if (raw === undefined || raw === null) return undefined;

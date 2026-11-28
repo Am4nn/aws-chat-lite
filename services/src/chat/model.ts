@@ -27,6 +27,11 @@ export type Message = {
    * its thread opens with the schedule's prompt rather than the card.
    */
   threadRef?: { kind: "started"; threadId: string; seq?: number } | { kind: "delivered"; threads: { threadId: string; seq: number }[] };
+  /**
+   * Set on the server's copy of a people-chat message in a thread it was delivered to or started. Its mentions still
+   * mark it for the people named, but were counted (and sounded) once, on the original.
+   */
+  copy?: true;
   /** Set on a message an agent posted into a chat from a thread. */
   agentPost?: { threadId: string; number: number };
   /** Set on an agent's answer (`authorId: "agent"`): how the run that wrote it ended. */
@@ -49,6 +54,13 @@ export function transcriptLine(m: Message): string {
   const author = m.agentPost ? `${m.authorName} (agent)` : m.authorName;
   return `[${m.seq}] ${author} · ${m.createdAt}: ${m.deleted ? "(deleted)" : m.text}${files}`;
 }
+
+/**
+ * The server posts an agent's answers and posts as `agent` and a schedule's cards as `schedule`; a person's id is their
+ * Cognito sub, so it is never either.
+ */
+const PSEUDO_AUTHORS = new Set(["agent", "schedule"]);
+export const byPerson = (m: { authorId: string }) => !PSEUDO_AUTHORS.has(m.authorId);
 
 /** `textLower` backs search; it never leaves the server. */
 export type StoredMessage = Message & { textLower: string };

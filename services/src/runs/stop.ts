@@ -28,7 +28,7 @@ export async function requestStop(user: User, roomId: string, threadId: string):
       await finishRun(run, { status: "failed", reason: DEAD_REASON }, { seenSeq: run.seenSeq, force: true });
       return { runId: run.runId };
     }
-    const flagged = await runs.flagStop(run.runId, user.username);
+    const flagged = await runs.flagStop(run.runId, user);
     if (flagged) {
       const callbackId = flagged.waitingStep && await approvalsRepo().cancel(run.runId, flagged.waitingStep, user.username);
       if (callbackId) await wakeRun(callbackId);

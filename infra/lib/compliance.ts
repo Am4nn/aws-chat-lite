@@ -18,7 +18,7 @@ const RUNTIME_WILDCARDS = [
   rule("IAM5", "CDK's table grants also cover the table's indexes (only gsi1), which it writes as index/*.",
     [/^Resource::<Main[0-9A-F]{8}\.Arn>\/index\/\*$/]),
   rule("IAM5", "Each function reaches only its own key prefix of the files bucket; the object names are made at run time.",
-    [/^Resource::<Files[0-9A-F]{8}\.Arn>\/(rooms|workspaces|staging|generated|speech)\/\*$/]),
+    [/^Resource::<Files[0-9A-F]{8}\.Arn>\/(rooms|rooms\/\*\/agent|workspaces|staging|generated|speech)\/\*$/]),
   rule("IAM5", "Socket connection ids exist only at run time, so the grant is POST on the one stage's @connections path.",
     [ownArn("execute-api", "<Ws[0-9A-F]{8}>/live/POST/@connections/\\*")]),
   rule("IAM5", "A durable execution's ARN is the run function's qualified ARN plus an id made at run time.",

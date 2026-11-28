@@ -48,6 +48,40 @@ describe("pushRepo", () => {
     expect(deleted.map((d) => d.input.Key)).toEqual([{ pk: "USER#u1", sk: "PUSH#s1" }, { pk: "USER#u1", sk: "PUSH#s2" }]);
   });
 
+  it("counts a device's failed sends in a row, only while it is the device that was read, and forgets it at the fifth", async () => {
+    const send = fakeTable([]);
+    const { pk, sk, ...sub } = stored(1);
+    await pushRepo().failed({ ...sub, failures: 3 });
+    const [put] = send.mock.calls.map(([c]) => c) as PutCommand[];
+    expect(put.input.Item).toEqual({ pk, sk, ...sub, failures: 4 });
+    expect(put.input.ConditionExpression).toBe("createdAt = :read");
+    expect(put.input.ExpressionAttributeValues).toEqual({ ":read": sub.createdAt });
+    send.mockClear();
+    await pushRepo().failed({ ...sub, failures: 4 });
+    expect(send.mock.calls.map(([c]) => c)).toEqual([expect.any(DeleteCommand)]);
+    expect((send.mock.calls[0][0] as DeleteCommand).input).toMatchObject({
+      Key: { pk, sk }, ConditionExpression: "createdAt = :read", ExpressionAttributeValues: { ":read": sub.createdAt },
+    });
+  });
+
+  it("keeps a device saved again since it was read, even at the fifth failure", async () => {
+    const send = fakeTable([]);
+    send.mockRejectedValue(Object.assign(new Error("changed"), { name: "ConditionalCheckFailedException" }));
+    const { pk, sk, ...sub } = stored(1);
+    await expect(pushRepo().failed({ ...sub, failures: 4 })).resolves.toBeUndefined();
+  });
+
+  it("a send that works clears the count, and a device saved again or removed meanwhile is left alone", async () => {
+    const send = fakeTable([]);
+    const { pk, sk, ...sub } = stored(1);
+    await pushRepo().delivered(sub);
+    expect(send).not.toHaveBeenCalled();
+    await pushRepo().delivered({ ...sub, failures: 2 });
+    expect((send.mock.calls[0][0] as PutCommand).input).toMatchObject({ Item: { pk, sk, ...sub }, ConditionExpression: "createdAt = :read" });
+    send.mockRejectedValue(Object.assign(new Error("changed"), { name: "ConditionalCheckFailedException" }));
+    await expect(pushRepo().failed({ ...sub, failures: 1 })).resolves.toBeUndefined();
+  });
+
   it("lists subscriptions without their table keys", async () => {
     fakeTable([stored(1)]);
     const { pk, sk, ...sub } = stored(1);

@@ -19,8 +19,8 @@ const IDLE_TICK_MS = 60_000;
  * element as the chat list's, so it glides across both lists. A thread names its agent unless that is @agent, which
  * most threads are answered by.
  */
-export function ThreadList({ roomId, activeThreadId, canCreate, timeZone }: {
-  roomId: string; activeThreadId?: string; canCreate: boolean; timeZone: string;
+export function ThreadList({ roomId, activeThreadId, canCreate, timeZone, mentions }: {
+  roomId: string; activeThreadId?: string; canCreate: boolean; timeZone: string; mentions: Record<string, number>;
 }) {
   const { threads } = useThreads();
   const live = liveCount(threads);
@@ -62,6 +62,7 @@ export function ThreadList({ roomId, activeThreadId, canCreate, timeZone }: {
               <ThreadRow
                 key={t.threadId} thread={t} href={`/r/${roomId}/t/${t.number}`} active={t.threadId === activeThreadId}
                 fresh={!initial.current.has(t.threadId)} meta={threadMeta(t, now, timeZone)} agent={agentLabel(t.agentId, agents)}
+                mentions={mentions[t.threadId] ?? 0}
               />
             ))}
           </ul>
@@ -70,8 +71,8 @@ export function ThreadList({ roomId, activeThreadId, canCreate, timeZone }: {
   );
 }
 
-function ThreadRow({ thread: t, href, active, fresh, meta, agent }: {
-  thread: ThreadSummary; href: string; active: boolean; fresh: boolean; meta: ReturnType<typeof threadMeta>; agent: string;
+function ThreadRow({ thread: t, href, active, fresh, meta, agent, mentions }: {
+  thread: ThreadSummary; href: string; active: boolean; fresh: boolean; meta: ReturnType<typeof threadMeta>; agent: string; mentions: number;
 }) {
   return (
     <li className={fresh ? "animate-[row-in_.45s_cubic-bezier(.2,.9,.2,1)_both] motion-reduce:animate-none" : ""}>
@@ -88,9 +89,15 @@ function ThreadRow({ thread: t, href, active, fresh, meta, agent }: {
         <span className="grid size-4 shrink-0 place-items-center"><ThreadStatusIcon status={t.status} /></span>
         <span className="truncate">{t.name}</span>
         {agent !== "@agent" && <span className="-ml-1 shrink-0 font-mono text-[11.5px] font-normal text-text-3">{agent}</span>}
+        {mentions > 0 && (
+          <span className="ml-auto inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-lime px-1.5 font-mono text-[11px] font-bold text-lime-ink">
+            @{mentions}
+            <span className="sr-only"> {mentions === 1 ? "mention" : "mentions"}</span>
+          </span>
+        )}
         <span
           suppressHydrationWarning
-          className={`ml-auto shrink-0 font-mono text-[11px] font-normal tabular-nums ${meta.tone === "live" ? "text-lime" : meta.tone === "waiting" ? "text-amber" : "text-text-3"}`}
+          className={`${mentions > 0 ? "" : "ml-auto"} shrink-0 font-mono text-[11px] font-normal tabular-nums ${meta.tone === "live" ? "text-lime" : meta.tone === "waiting" ? "text-amber" : "text-text-3"}`}
         >
           {meta.text}
         </span>

@@ -18,20 +18,22 @@ function runTitle(job: Extract<PushJob, { kind: "run" }>, thread: string): strin
 }
 
 /**
- * The notification for a job. `at` names the room and the chat or thread; `thread` is set when a mention is in a
- * thread, which links it to the thread page instead of a chat.
+ * The notification for a job. `at` names the room and the chat or thread; `thread` is set when a mention or reply is
+ * in a thread, which links it to the thread page instead of a chat.
  */
 export function noteFor(job: PushJob, at: { room: string; name: string; thread?: number }): PushNote {
   const body = (text: string) => `${at.room}: ${text}`;
   const threadUrl = (n: number) => `/r/${job.roomId}/t/${n}`;
+  const inChat = (chatId: string) => (at.thread === undefined
+    ? { url: `/r/${job.roomId}/c/${chatId}`, tag: `chat-${chatId}` }
+    : { url: threadUrl(at.thread), tag: `thread-${chatId}` });
   switch (job.kind) {
     case "mention": {
-      const where = at.thread === undefined
-        ? { url: `/r/${job.roomId}/c/${job.chatId}`, tag: `chat-${job.chatId}` }
-        : { url: threadUrl(at.thread), tag: `thread-${job.chatId}` };
       const whom = job.everyone ? "everyone" : "you";
-      return { title: `${job.authorName} mentioned ${whom} in #${at.name}`, body: body(excerpt(job.text)), ...where, urgency: "normal" };
+      return { title: `${job.authorName} mentioned ${whom} in #${at.name}`, body: body(excerpt(job.text)), ...inChat(job.chatId), urgency: "normal" };
     }
+    case "reply":
+      return { title: `${job.authorName} replied to you in #${at.name}`, body: body(excerpt(job.text)), ...inChat(job.chatId), urgency: "normal" };
     case "run": {
       const text = job.status === "done" ? job.summary || "The agent answered." : job.reason ?? "";
       return { title: runTitle(job, at.name), body: body(text), url: threadUrl(job.number), tag: `thread-${job.threadId}`, urgency: "normal" };

@@ -9,7 +9,7 @@ import { storedAttachment, withUrls } from "./files.js";
 import { requireMember, roomMembers } from "../rooms/membership.js";
 import { notified, parseMentions } from "./mentions.js";
 import {
-  CHANGES_PER_MIN, EDIT_WINDOW_SEC, LAST_SEQ, MAX_ATTACHMENTS, PAGE, RATE_PER_MIN, canEdit, deleteMode, excerpt, forReaders, messageText,
+  CHANGES_PER_MIN, EDIT_WINDOW_SEC, LAST_SEQ, MAX_ATTACHMENTS, PAGE, RATE_PER_MIN, byPerson, canEdit, deleteMode, excerpt, forReaders, messageText,
   seqKey, threadRefOf, validAttachment, versionKey, type Attachment, type Message, type Reaction, type StoredMessage,
 } from "./model.js";
 
@@ -194,6 +194,7 @@ export function chatRepo() {
       const message: Message = {
         ...at, seq, authorId: user.userId, authorName: user.username, clientId: input.clientId, text,
         createdAt: new Date().toISOString(), attachments, reactions: {}, mentions, everyone,
+        ...(opts.copy && { copy: true as const }),
         ...(opts.agentPost && { agentPost: opts.agentPost }),
         ...(quoted && { replyTo: { seq: quoted.seq, authorName: quoted.authorName, excerpt: excerpt(forReaders(quoted).text) } }),
       };
@@ -202,7 +203,15 @@ export function chatRepo() {
         ConditionExpression: "attribute_not_exists(sk)",
       }));
       const writes = opts.system ? [] : [readOwnMessage(at, user.userId, seq)];
-      if (!opts.copy) writes.push(notifyMentioned(message, notified(message, members, user.userId)));
+      if (!opts.copy) {
+        const mentioned = notified(message, members, user.userId);
+        writes.push(notifyMentioned(message, mentioned));
+        // A person replied to hears of it once: a mention of them already says so. One who has left the room hears
+        // nothing, since delivery reads the members.
+        if (quoted && byPerson(quoted) && quoted.authorId !== user.userId && !mentioned.includes(quoted.authorId)) {
+          writes.push(enqueuePush({ kind: "reply", ...at, seq, authorName: user.username, text, userIds: [quoted.authorId] }));
+        }
+      }
       await Promise.all(writes);
       return withUrls(message);
     },

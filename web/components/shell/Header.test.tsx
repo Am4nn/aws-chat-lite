@@ -30,7 +30,7 @@ describe("Header", () => {
     expect(screen.getByRole("img", { name: "Auto: agents post and set up agents without asking." }).textContent).toBe("Auto");
     cleanup();
     header([], true, false, () => {}, [], "bypass");
-    expect(screen.getByRole("img", { name: "Bypass: agent tools run without asking, except deletes and calls that would carry room chat out." }).textContent).toBe("Bypass");
+    expect(screen.getByRole("img", { name: "Bypass: agent tools run without asking, except deletes, calls that would carry room chat out, and agent setup from a thread with private content. Agents may post a private thread's content in channels." }).textContent).toBe("Bypass");
     cleanup();
     header([], true, false, () => {}, [], "ask");
     expect(screen.queryByText("Auto")).toBeNull();

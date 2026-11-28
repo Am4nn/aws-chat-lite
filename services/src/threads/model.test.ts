@@ -70,11 +70,12 @@ describe("summary", () => {
   const stored = {
     pk: "ROOM#r", sk: "THREAD#0000000001", roomId: "r", threadId: "t", number: 1, name: "thread-1", named: false,
     activeRunId: "run", deadAt: "2026-11-11T02:10:00Z", from: { chatId: "c", seq: 3 }, status: "done", rev: 4, steps: 2, costMicros: 9, createdBy: "u",
+    participants: new Set(["u"]),
     lastActivityAt: new Date(now - (ARCHIVE_AFTER_SEC + 1) * 1000).toISOString(),
   };
   it("keeps the bookkeeping on the server and works out archived", () => {
     const t = summary(stored, now);
-    for (const k of ["pk", "sk", "named", "activeRunId", "from"]) expect(t).not.toHaveProperty(k);
+    for (const k of ["pk", "sk", "named", "activeRunId", "from", "participants"]) expect(t).not.toHaveProperty(k);
     // Clients read deadAt to retire a dead run at the same moment the server does.
     expect(t).toMatchObject({ threadId: "t", number: 1, status: "done", rev: 4, archived: true, deadAt: "2026-11-11T02:10:00Z" });
   });

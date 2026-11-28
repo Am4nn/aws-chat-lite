@@ -6,7 +6,7 @@ import { bestEffort } from "../lib/best-effort.js";
 import { conditionFailed, docClient, failedAt, tableName } from "../lib/db.js";
 import { Conflict, NotFound } from "../lib/errors.js";
 import { requireMember } from "../rooms/membership.js";
-import type { Message } from "../chat/model.js";
+import { byPerson, type Message } from "../chat/model.js";
 import { chatRepo, type Admitted } from "../chat/repo.js";
 import { broadcastToRoom } from "../live/broadcast.js";
 import { provisionalName, isNumberedName, summary, slugName, threadName, uniqueCandidates } from "./model.js";
@@ -106,6 +106,8 @@ export function threadsRepo() {
       const base = {
         ...threadKey(roomId, number), roomId, threadId, number, agentId: input.agentId ?? BUILT_IN.agentId, status: "idle", rev: 1,
         steps: 0, costMicros: 0, createdBy: user.userId, lastActivityAt: new Date().toISOString(), ...(input.from && { from: input.from }),
+        // The starter counts from the start, even when the first run fails to start and someone else's message starts one.
+        ...(byPerson({ authorId: user.userId }) && { participants: new Set([user.userId]) }),
       };
       const names = [...(input.name ? uniqueCandidates(input.name).filter((n) => !isNumberedName(n)) : []), numbered];
       let item: Item | undefined;
@@ -185,6 +187,19 @@ export function threadsRepo() {
         TableName, Key: threadKey(roomId, number), UpdateExpression: "ADD #taint :t, #rev :one", ConditionExpression: "attribute_exists(pk)",
         ExpressionAttributeNames: { "#taint": "taint", "#rev": "rev" }, ExpressionAttributeValues: { ":t": new Set(taint), ":one": 1 },
       }));
+    },
+
+    /**
+     * The user ids of the people who wrote in the thread: its starter and everyone whose message went to its agent,
+     * kept on the thread item. A thread from before that set was kept falls back to its starter.
+     */
+    async participants(roomId: string, number: number): Promise<string[]> {
+      const { Item } = await db.send(new GetCommand({
+        TableName, Key: threadKey(roomId, number), ConsistentRead: true, ProjectionExpression: "participants, createdBy",
+      }));
+      if (!Item) return [];
+      const ids = Item.participants ? [...(Item.participants as Set<string>)] : [String(Item.createdBy)];
+      return ids.filter((authorId) => byPerson({ authorId }));
     },
 
     async threadById(roomId: string, threadId: string): Promise<ThreadSummary | null> {

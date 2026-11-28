@@ -19,7 +19,10 @@ export function addFiles(stack: CoreStack, files: s3.Bucket) {
 
   const { runFn } = stack.runs;
   runFn.addToRolePolicy(new iam.PolicyStatement({ actions: OBJECT_ACTIONS, resources: [files.arnForObjects("workspaces/*")] }));
-  runFn.addEnvironment("FILES_BUCKET", files.bucketName);
+  // An agent's post copies room images to attachments of its own: CopyObject reads the source (covered above) and
+  // writes only the agent's attachment prefix, never a member's upload. The post's links are signed for the browser.
+  runFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:PutObject"], resources: [files.arnForObjects("rooms/*/agent/*")] }));
+  for (const [name, value] of Object.entries(stack.filesEnvironment(files))) runFn.addEnvironment(name, value);
 
   stack.route("GET", "/rooms/{roomId}/files", fn);
   stack.route("POST", "/rooms/{roomId}/files/uploads", fn);

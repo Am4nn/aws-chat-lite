@@ -92,10 +92,11 @@ export function RoomShell({ view, rooms, me, serverTimeZone, navHidden, children
   const admin = isAdmin(view.me.role);
   const isOwner = view.me.role === "owner";
   const canManage = admin && !archived;
-  const badges = useBadges({ view, rooms, meId: me.userId, openChatIds: [committedChatId, chatId].filter((id) => id !== undefined) });
   const threads = useThreads();
-  const timeZone = useTimeZone(serverTimeZone);
   const activeThread = number === undefined ? undefined : threads.byNumber(number);
+  const openChatIds = [committedChatId, chatId, activeThread?.threadId].filter((id) => id !== undefined);
+  const badges = useBadges({ view, rooms, meId: me.userId, openChatIds });
+  const timeZone = useTimeZone(serverTimeZone);
   const members = usePresence(view.members, me.userId);
   const files = useRoomFiles(roomId);
   const push = usePush();
@@ -246,7 +247,7 @@ export function RoomShell({ view, rooms, me, serverTimeZone, navHidden, children
           <Sidebar
             chats={badges.chats} me={me} roomId={roomId} canManage={canManage}
             activeChatId={chatId} newChatIds={newChatIds}
-            threads={<ThreadList roomId={roomId} activeThreadId={activeThread?.threadId} canCreate={!archived} timeZone={timeZone} />}
+            threads={<ThreadList roomId={roomId} activeThreadId={activeThread?.threadId} canCreate={!archived} timeZone={timeZone} mentions={badges.threadMentions} />}
             budget={<BudgetCard roomId={roomId} isOwner={isOwner && !archived} />}
             switcher={(
               <RoomSwitcher

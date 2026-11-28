@@ -15,7 +15,7 @@ export type DeliveryDeps = {
   room(roomId: string): Promise<Room | undefined>;
   /** The chat or thread the job is about; undefined once it's gone. */
   place(job: PushJob): Promise<Place | undefined>;
-  repo: Pick<PushRepo, "forUsers" | "remove">;
+  repo: Pick<PushRepo, "forUsers" | "remove" | "failed" | "delivered">;
   sender(): Promise<PushSender>;
 };
 
@@ -33,9 +33,9 @@ async function readRoom(roomId: string): Promise<Room | undefined> {
 
 const threadName = async (roomId: string, number: number) => (await get(threadKey(roomId, number)))?.name as string | undefined;
 
-/** A mention's chat id may be a thread's: the chat's counter says which, and holds the thread's number. */
+/** A mention's or reply's chat id may be a thread's: the chat's counter says which, and holds the thread's number. */
 async function readPlace(job: PushJob): Promise<Place | undefined> {
-  if (job.kind !== "mention") {
+  if (job.kind === "run" || job.kind === "approval") {
     const name = await threadName(job.roomId, job.number);
     return name === undefined ? undefined : { name };
   }
@@ -60,25 +60,31 @@ const liveDeps = (): DeliveryDeps => ({
 });
 
 /**
- * Tells the job's targets who are still members (every member, for an approval) on each of their devices, and forgets
- * the devices their push service no longer knows. Never throws: the function is invoked with retries off, because a
- * late duplicate notification is worse than a missed one.
+ * Tells the job's targets who are still members on each of their devices, and forgets the devices their push service
+ * no longer knows or that failed five sends in a row. Never throws: the function is invoked with retries off, because
+ * a late duplicate notification is worse than a missed one.
  */
 export async function deliver(job: PushJob, deps: DeliveryDeps = liveDeps()): Promise<void> {
   try {
     const room = await deps.room(job.roomId);
     if (!room || room.archived) return;
-    const userIds = job.kind === "approval" ? room.memberIds : job.userIds.filter((id) => room.memberIds.includes(id));
+    // An approval queued by an older deploy has no userIds, and is treated like one nobody can see.
+    const targets = (job.userIds ?? []).filter((id) => room.memberIds.includes(id));
+    // Any member may approve, so an approval with nobody to see it (a schedule's run that no person wrote in, or a
+    // thread whose people all left) asks the whole room rather than waiting unseen until it expires.
+    const userIds = job.kind === "approval" && !targets.length ? room.memberIds : targets;
     const subs = userIds.length ? await deps.repo.forUsers(userIds) : [];
     if (!subs.length) return;
     const place = await deps.place(job);
     if (!place) return;
     const note = noteFor(job, { room: room.name, ...place });
     const send = await deps.sender();
-    const results = await Promise.allSettled(subs.map((s) => send(s, note)));
-    for (const r of results) if (r.status === "rejected") console.error("push send failed", r.reason);
-    const gone = subs.filter((_, i) => { const r = results[i]; return r.status === "fulfilled" && r.value === "gone"; });
-    await Promise.all(gone.map((s) => deps.repo.remove(s.userId, s.id)));
+    await Promise.all(subs.map(async (s) => {
+      const result = await send(s, note).catch((e) => void console.error("push send failed", e));
+      if (result === "gone") await deps.repo.remove(s.userId, s.id);
+      else if (result === "failed") await deps.repo.failed(s);
+      else if (result === "ok") await deps.repo.delivered(s);
+    }));
   } catch (e) {
     console.error("push delivery failed", job.kind, e);
   }
