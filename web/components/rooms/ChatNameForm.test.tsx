@@ -6,8 +6,10 @@ import { ChatNameForm } from "./ChatNameForm";
 
 const toasts = vi.hoisted(() => vi.fn());
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+const navigate = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/client/bff", async (original) => ({ ...await original<object>(), bff: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/components/shell/NavPending", () => ({ useNavigate: () => navigate }));
 vi.mock("@/components/overlays/Toast", () => ({ useToast: () => toasts }));
 const mockedBff = vi.mocked(bff);
 
@@ -30,15 +32,16 @@ describe("ChatNameForm", () => {
     expect(mockedBff).toHaveBeenCalledWith("/bff/api/rooms/r1/chats/c2", { method: "PATCH", body: { name: "off-topic" } });
     expect(toasts).toHaveBeenCalledWith("Renamed to #off-topic");
     expect(router.refresh).toHaveBeenCalled();
-    expect(router.push).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
-  it("creates a chat and opens it", async () => {
+  it("creates a chat and opens it, marking the chat as where the room is heading at once", async () => {
     mockedBff.mockResolvedValueOnce({ chatId: "c9", name: "deploys" });
     render(<ChatNameForm roomId="r1" onDone={() => {}} />);
     type("deploys");
     fireEvent.click(screen.getByRole("button", { name: "Create chat" }));
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/r/r1/c/c9"));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/r/r1/c/c9"));
+    expect(router.push).not.toHaveBeenCalled();
     expect(mockedBff).toHaveBeenCalledWith("/bff/api/rooms/r1/chats", { body: { name: "deploys" } });
   });
 
