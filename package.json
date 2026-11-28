@@ -23,7 +23,7 @@
     "check": "knip && npm run lint --workspaces --if-present && npm run typecheck --workspaces --if-present"
   },
   "devDependencies": {
-    "@types/node": "^22",
+    "@types/node": "^26",
     "knip": "^5.88.1",
     "tsx": "^4",
     "typescript": "^5",
