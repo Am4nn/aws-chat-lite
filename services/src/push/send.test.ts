@@ -34,13 +34,14 @@ describe("liveSender", () => {
     expect(String(request.headers.Authorization)).toMatch(/^vapid t=/);
   });
 
-  it("calls a device the push service no longer knows gone, and logs other failures by status only", async () => {
+  it("calls a device gone when the push service no longer knows it or holds it under another key, and logs other failures by status only", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const failing = (statusCode: number) => vi.fn(async () => {
       throw Object.assign(new Error(`Received unexpected response code ${sub.endpoint}`), { statusCode, endpoint: sub.endpoint });
     });
     expect(await liveSender(keys, failing(410))(sub, note)).toBe("gone");
     expect(await liveSender(keys, failing(404))(sub, note)).toBe("gone");
+    expect(await liveSender(keys, failing(403))(sub, note)).toBe("gone");
     expect(await liveSender(keys, failing(429))(sub, note)).toBe("failed");
     expect(error).toHaveBeenCalledWith("push send failed", 429);
     expect(JSON.stringify(error.mock.calls)).not.toContain("fcm.googleapis.com");

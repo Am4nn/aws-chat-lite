@@ -21,6 +21,8 @@ function fakeDeps(opts: { memberIds?: string[]; devices?: StoredSubscription[]; 
     repo: {
       forUsers: vi.fn(async (ids: string[]) => devices.filter((d) => ids.includes(d.userId))),
       remove: vi.fn(async () => {}),
+      failed: vi.fn(async () => {}),
+      delivered: vi.fn(async () => {}),
     },
     sender: async () => send,
   } satisfies DeliveryDeps;
@@ -39,13 +41,14 @@ describe("deliver", () => {
     expect(sent).toEqual([{ to: "aman-phone", title: "bea mentioned you in #general" }]);
   });
 
-  it("sends to every device and forgets the ones the push service says are gone", async () => {
-    const devices = [sub("aman"), sub("aman", "aman-laptop"), sub("aman", "aman-old")];
-    const { deps, sent } = fakeDeps({ devices, result: (s) => (s.id === "aman-old" ? "gone" : s.id === "aman-laptop" ? "failed" : "ok") });
+  it("sends to every device, forgets the ones the push service says are gone and counts each failure or success", async () => {
+    const [phone, laptop, old] = [sub("aman"), sub("aman", "aman-laptop"), sub("aman", "aman-old")];
+    const { deps, sent } = fakeDeps({ devices: [phone, laptop, old], result: (s) => (s === old ? "gone" : s === laptop ? "failed" : "ok") });
     await deliver(mention, deps);
     expect(sent.map((s) => s.to)).toEqual(["aman-phone", "aman-laptop", "aman-old"]);
-    expect(deps.repo.remove).toHaveBeenCalledTimes(1);
-    expect(deps.repo.remove).toHaveBeenCalledWith("aman", "aman-old");
+    expect(deps.repo.remove.mock.calls).toEqual([["aman", "aman-old"]]);
+    expect(deps.repo.failed.mock.calls).toEqual([[laptop]]);
+    expect(deps.repo.delivered.mock.calls).toEqual([[phone]]);
   });
 
   it("an approval reaches every member", async () => {

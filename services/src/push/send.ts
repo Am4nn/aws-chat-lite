@@ -6,7 +6,10 @@ import type { PushKeys } from "./keys.js";
 import { userPk } from "./repo.js";
 import type { PushNote, StoredSubscription } from "./types.js";
 
-/** "gone" means the push service no longer knows the device, so its subscription can be deleted. */
+/**
+ * "gone" means the subscription can be deleted: the push service no longer knows the device, or holds it under another
+ * VAPID key (a 403), which no send of ours can ever pass.
+ */
 export type PushSender = (sub: StoredSubscription, note: PushNote) => Promise<"ok" | "gone" | "failed">;
 
 /** A note that is still undelivered after an hour is stale news. */
@@ -30,7 +33,7 @@ export function liveSender(keys: PushKeys, send = webpush.sendNotification): Pus
       return "ok";
     } catch (e) {
       const status = (e as { statusCode?: number }).statusCode;
-      if (status === 404 || status === 410) return "gone";
+      if (status === 403 || status === 404 || status === 410) return "gone";
       // The error also carries the endpoint, which is a bearer address for the device, and the push service's reply.
       console.error("push send failed", status ?? (e as Error).name);
       return "failed";

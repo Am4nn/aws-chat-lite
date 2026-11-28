@@ -43,7 +43,7 @@ sequenceDiagram
   W->>T: room, chat or thread; current members; their devices
   W->>W: the copy: title, body, url, tag, urgency
   W->>S: POST endpoint (RFC 8291 encrypted, VAPID JWT, TTL 3600, Topic)
-  S-->>W: 201, or 404/410 for a gone device (deleted)
+  S-->>W: 201, or 403/404/410 for a gone device (deleted); other failures count, 5 in a row delete it
   S->>SW: push event
   SW->>SW: a visible tab on that url? then nothing (except Apple)
   SW->>SW: showNotification(title, {body, tag, data: {url}})
@@ -78,7 +78,9 @@ Either way, a user only ever reads one of a few fixed messages (`Allow the micro
 
 **Web Push: three RFCs and a service worker.** RFC 8030 is delivery: the browser's push service (FCM for Chrome, Mozilla's for Firefox, Apple's for Safari, WNS for Edge on Windows) gives each subscription an endpoint URL; the server POSTs to it with `TTL`, `Urgency` and a `Topic` (a newer message with the same topic replaces an undelivered older one). RFC 8291 encrypts the payload end to end with the subscription's P-256 key and auth secret, so the push service carries ciphertext. RFC 8292 (VAPID) signs a JWT with the server's key pair, so only our server can push to subscriptions made with our public key. The service worker receives the event even with every tab closed; Chrome requires each push to show something (`userVisibleOnly`), and Safari quietly revokes a subscription that doesn't. On iPhone, web push exists only for a site added to the home screen (iOS 16.4+), and the permission prompt must come from a tap.
 
-**Fire-and-forget async invokes with retries off.** Producers never wait on push: `enqueuePush` is a Lambda `Invoke` with `InvocationType: "Event"` (202, queued by Lambda), best effort, and an error is logged, not raised. The worker's async config sets 0 retries and a 5-minute maximum age, because a notification that arrives twice or an hour late is worse than one that never arrives. A dead device (404 or 410) is deleted on the spot.
+**Fire-and-forget async invokes with retries off.** Producers never wait on push: `enqueuePush` is a Lambda `Invoke` with `InvocationType: "Event"` (202, queued by Lambda), best effort, and an error is logged, not raised. The worker's async config sets 0 retries and a 5-minute maximum age, because a notification that arrives twice or an hour late is worse than one that never arrives. A dead device (404 or 410, or 403 for a subscription made with another VAPID key) is deleted on the spot. Any other failure adds one to a `failures` count on the device item, and the fifth in a row deletes it; a send that works clears the count. The count is written back with a conditional put (`createdAt` unchanged since the read), so a device the browser saved again meanwhile starts over and a removed one isn't recreated, and the worker still needs only `PutItem` and `DeleteItem`.
+
+**A subscription that heals itself.** A push service can replace or expire a subscription; the browser then fires `pushsubscriptionchange` in the service worker. The worker subscribes again with the same server key (from the old subscription, or `GET /push/key`) and saves it with `PUT /me/push`, refreshing the ID token once if it has expired, since this often runs with no tab open. Opening the app saves the subscription again too. A push whose note can't be read (no data, or not JSON) still shows a plain `chat-lite` notification that opens the app.
 
 **An allowlist against SSRF on user-given URLs.** A push endpoint is a URL a browser hands us, and the worker POSTs to it. It must be `https:` on the default port, with no user info, and its host must be exactly `fcm.googleapis.com`, `updates.push.services.mozilla.com` or `web.push.apple.com`, or end in `.push.apple.com` or `.notify.windows.com`; the keys must decode to a 65-byte point starting `0x04` and a 16-byte secret. Anything else is a 400 at save time, so the worker never connects to an address a user chose.
 

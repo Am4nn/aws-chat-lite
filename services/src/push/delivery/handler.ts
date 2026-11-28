@@ -15,7 +15,7 @@ export type DeliveryDeps = {
   room(roomId: string): Promise<Room | undefined>;
   /** The chat or thread the job is about; undefined once it's gone. */
   place(job: PushJob): Promise<Place | undefined>;
-  repo: Pick<PushRepo, "forUsers" | "remove">;
+  repo: Pick<PushRepo, "forUsers" | "remove" | "failed" | "delivered">;
   sender(): Promise<PushSender>;
 };
 
@@ -61,7 +61,7 @@ const liveDeps = (): DeliveryDeps => ({
 
 /**
  * Tells the job's targets who are still members (every member, for an approval) on each of their devices, and forgets
- * the devices their push service no longer knows. Never throws: the function is invoked with retries off, because a
+ * the devices their push service no longer knows or that failed five sends in a row. Never throws: the function is invoked with retries off, because a
  * late duplicate notification is worse than a missed one.
  */
 export async function deliver(job: PushJob, deps: DeliveryDeps = liveDeps()): Promise<void> {
@@ -75,10 +75,12 @@ export async function deliver(job: PushJob, deps: DeliveryDeps = liveDeps()): Pr
     if (!place) return;
     const note = noteFor(job, { room: room.name, ...place });
     const send = await deps.sender();
-    const results = await Promise.allSettled(subs.map((s) => send(s, note)));
-    for (const r of results) if (r.status === "rejected") console.error("push send failed", r.reason);
-    const gone = subs.filter((_, i) => { const r = results[i]; return r.status === "fulfilled" && r.value === "gone"; });
-    await Promise.all(gone.map((s) => deps.repo.remove(s.userId, s.id)));
+    await Promise.all(subs.map(async (s) => {
+      const result = await send(s, note).catch((e) => void console.error("push send failed", e));
+      if (result === "gone") await deps.repo.remove(s.userId, s.id);
+      else if (result === "failed") await deps.repo.failed(s);
+      else if (result === "ok") await deps.repo.delivered(s);
+    }));
   } catch (e) {
     console.error("push delivery failed", job.kind, e);
   }

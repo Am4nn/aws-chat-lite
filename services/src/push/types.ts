@@ -2,7 +2,8 @@ import type { RunEndStatus } from "../threads/types.js";
 
 /** What a browser's `PushManager.subscribe` gives: the push service's URL and the keys that encrypt for it. */
 export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };
-export type StoredSubscription = PushSubscriptionInput & { id: string; userId: string; createdAt: string };
+/** `failures` counts the sends in a row that failed; absent after one that worked. */
+export type StoredSubscription = PushSubscriptionInput & { id: string; userId: string; createdAt: string; failures?: number };
 
 /** Something to tell members about; `userIds` are the intended recipients, and an approval goes to the whole room. */
 export type PushJob =

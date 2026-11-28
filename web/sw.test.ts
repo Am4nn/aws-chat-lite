@@ -8,26 +8,33 @@ type Window = { url: string; visibilityState: string; focus?: () => Promise<void
 const SCRIPT = readFileSync(new URL("./public/sw.js", import.meta.url), "utf8");
 const NOTE = { title: "bea mentioned you in #general", body: "dev: hi", url: "/r/R/c/C", tag: "chat-C", urgency: "normal" };
 const FCM = "https://fcm.googleapis.com/fcm/send/abc";
+const RENEWED = { endpoint: "https://fcm.googleapis.com/fcm/send/new", keys: { p256dh: "p", auth: "a" } };
+const SERVER_KEY = new Uint8Array([4, 1, 2]).buffer;
+const saved = { method: "PUT", body: JSON.stringify(RENEWED) };
 
 /** Runs sw.js against a fake worker global and returns its handlers with the fakes they call. */
-function worker({ windows = [], endpoint = FCM }: { windows?: Window[]; endpoint?: string } = {}) {
+function worker({ windows = [], endpoint = FCM, responses = [] }: { windows?: Window[]; endpoint?: string; responses?: Response[] } = {}) {
   const handlers = new Map<string, Handler>();
+  const fetch = vi.fn(async (..._: [string, RequestInit?]) => responses.shift() ?? Response.json({}));
   const self = {
     addEventListener: (type: string, fn: Handler) => handlers.set(type, fn),
     skipWaiting: vi.fn(),
     clients: { matchAll: vi.fn(async () => windows), openWindow: vi.fn(async () => null), claim: vi.fn(async () => {}) },
     registration: {
       showNotification: vi.fn(async () => {}),
-      pushManager: { getSubscription: async () => ({ endpoint }) },
+      pushManager: {
+        getSubscription: async () => ({ endpoint }),
+        subscribe: vi.fn(async (_: object) => ({ toJSON: () => RENEWED })),
+      },
     },
   };
-  runInNewContext(SCRIPT, { self, URL });
+  runInNewContext(SCRIPT, { self, URL, fetch });
   async function dispatch(type: string, event: object) {
     const waited: Promise<unknown>[] = [];
     handlers.get(type)!({ ...event, waitUntil: (p: Promise<unknown>) => waited.push(p) });
     await Promise.all(waited);
   }
-  return { self, dispatch, push: () => dispatch("push", { data: { json: () => NOTE } }) };
+  return { self, fetch, dispatch, push: () => dispatch("push", { data: { json: () => NOTE } }) };
 }
 
 const visibleOn = (path: string): Window => ({ url: `https://chat.example${path}`, visibilityState: "visible" });
@@ -71,5 +78,40 @@ describe("service worker", () => {
     expect(tab.focus).toHaveBeenCalled();
     expect(tab.navigate).toHaveBeenCalledWith("/r/R/c/C");
     expect(self.clients.openWindow).not.toHaveBeenCalled();
+  });
+
+  it("a push without a note, or with one that isn't JSON, still shows a notification that opens the app", async () => {
+    const unreadable = { json: () => { throw new SyntaxError("Unexpected token"); } };
+    for (const data of [null, unreadable]) {
+      const { self, dispatch } = worker();
+      await dispatch("push", { data });
+      expect(self.registration.showNotification).toHaveBeenCalledWith("chat-lite", expect.objectContaining({ data: { url: "/" } }));
+    }
+  });
+
+  it("a replaced subscription is renewed with the same server key and saved", async () => {
+    const { self, fetch, dispatch } = worker();
+    await dispatch("pushsubscriptionchange", { oldSubscription: { options: { applicationServerKey: SERVER_KEY } } });
+    expect(self.registration.pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: SERVER_KEY });
+    expect(fetch.mock.calls).toEqual([["/bff/api/me/push", expect.objectContaining(saved)]]);
+  });
+
+  it("without the old subscription, the server key comes from the API; a new one the browser made is saved as is", async () => {
+    const asked = worker({ responses: [Response.json({ publicKey: "BKey" })] });
+    await asked.dispatch("pushsubscriptionchange", {});
+    expect(asked.fetch.mock.calls[0][0]).toBe("/bff/api/push/key");
+    expect(asked.self.registration.pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: "BKey" });
+    const given = worker();
+    await given.dispatch("pushsubscriptionchange", { newSubscription: { toJSON: () => RENEWED } });
+    expect(given.self.registration.pushManager.subscribe).not.toHaveBeenCalled();
+    expect(given.fetch.mock.calls).toEqual([["/bff/api/me/push", expect.objectContaining(saved)]]);
+  });
+
+  it("an expired sign-in is refreshed once before saving again", async () => {
+    const { fetch, dispatch } = worker({ responses: [new Response("{}", { status: 401 })] });
+    await dispatch("pushsubscriptionchange", { newSubscription: { toJSON: () => RENEWED } });
+    expect(fetch.mock.calls.map(([path, init]) => `${init?.method} ${path}`)).toEqual([
+      "PUT /bff/api/me/push", "POST /bff/auth/refresh", "PUT /bff/api/me/push",
+    ]);
   });
 });
