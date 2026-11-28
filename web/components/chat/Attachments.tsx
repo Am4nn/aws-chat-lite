@@ -117,7 +117,7 @@ export function UploadChip({ upload, onRemove }: { upload: Upload; onRemove: () 
       <button
         onClick={onRemove}
         aria-label={`Remove ${upload.file.name}`}
-        className="grid size-6 shrink-0 place-items-center rounded-md text-text-3 transition-[background-color,color,scale] hover:bg-surface-4 hover:text-text active:scale-90"
+        className="grid size-6 shrink-0 place-items-center [@media(pointer:coarse)]:size-8 rounded-md text-text-3 transition-[background-color,color,scale] hover:bg-surface-4 hover:text-text active:scale-90"
       >
         <X aria-hidden="true" size={13} />
       </button>

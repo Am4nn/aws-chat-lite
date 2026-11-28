@@ -172,6 +172,20 @@ describe("MessageRow Copy", () => {
   });
 });
 
+describe("MessageRow toolbar", () => {
+  afterEach(cleanup);
+  const row = (c: RowContext, m: Message) => render(
+    <MessageRow rowKey="k" message={m} status={undefined} ctx={c} actions={actions} groupStart groupEnd enter={false} editing={false} active={false} onActivate={noop} />,
+  );
+
+  it("grows its buttons to a 32px hit area on touch screens", () => {
+    row(ctx, message);
+    for (const name of ["Add reaction", "Reply", "Copy text"]) {
+      expect(screen.getByRole("button", { name }).className).toContain("[@media(pointer:coarse)]:size-8");
+    }
+  });
+});
+
 describe("MessageRow Reply", () => {
   afterEach(cleanup);
 

@@ -337,7 +337,7 @@ function Toolbar({ message: m, ctx, actions, pinned }: { message: Message; ctx: 
             autoFocus
             tabIndex={-1}
             onClick={() => { close(); actions.remove(m); }}
-            className="h-7 rounded-lg px-2 text-[12.5px] font-medium text-danger transition-[background-color,scale] hover:bg-danger-wash focus-visible:bg-danger-wash active:scale-[0.96]"
+            className="h-7 [@media(pointer:coarse)]:h-8 rounded-lg px-2 text-[12.5px] font-medium text-danger transition-[background-color,scale] hover:bg-danger-wash focus-visible:bg-danger-wash active:scale-[0.96]"
           >
             Delete?
           </button>
@@ -358,7 +358,7 @@ function ToolButton({ ref, first = false, label, onClick, pressed, children }: {
       title={label}
       aria-pressed={pressed}
       onClick={onClick}
-      className={`grid size-7 place-items-center rounded-lg transition-[background,color,scale] hover:bg-surface-3 hover:text-text active:scale-90 ${pressed ? "bg-surface-3 text-text" : "text-text-2"}`}
+      className={`grid size-7 place-items-center [@media(pointer:coarse)]:size-8 rounded-lg transition-[background,color,scale] hover:bg-surface-3 hover:text-text active:scale-90 ${pressed ? "bg-surface-3 text-text" : "text-text-2"}`}
     >
       {children}
     </button>

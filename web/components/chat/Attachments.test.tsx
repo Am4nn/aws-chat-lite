@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Attachment } from "@/lib/types";
-import { MessageAttachments } from "./Attachments";
+import { MessageAttachments, UploadChip } from "./Attachments";
 
 const image = (name: string): Attachment => ({ key: `k/${name}`, name, size: 10, type: "image/png", url: `https://s3/${name}?sig=1` });
 
@@ -23,5 +23,10 @@ describe("MessageAttachments", () => {
     expect(link.getAttribute("href")).toBe("https://s3/a.png?sig=1");
     fireEvent.click(link, { ctrlKey: true });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("grows the composer's remove button to a 32px hit area on touch screens", () => {
+    render(<UploadChip upload={{ file: new File(["x"], "a.txt"), key: "k" } as never} onRemove={() => {}} />);
+    expect(screen.getByRole("button", { name: "Remove a.txt" }).className).toContain("[@media(pointer:coarse)]:size-8");
   });
 });
