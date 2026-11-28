@@ -29,6 +29,12 @@ const menuFor = (name: string) => {
 afterEach(cleanup);
 
 describe("Sidebar", () => {
+  it("grows its icon buttons to a 32px hit area on touch screens", () => {
+    sidebar({ canManage: true });
+    for (const name of ["New chat", "Options for #general"]) {
+      expect(screen.getByRole("button", { name }).className).toContain("[@media(pointer:coarse)]:size-8");
+    }
+  });
   it("hides itself from a button that only wide screens show (a phone closes the drawer instead)", () => {
     const { onCollapse } = sidebar();
     const hide = screen.getByRole("button", { name: "Hide sidebar" });
