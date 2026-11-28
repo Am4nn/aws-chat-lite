@@ -60,6 +60,10 @@ describe("deliver", () => {
     expect(sent.map((s) => s.title)).toEqual(["#pr-check needs approval"]);
     await deliver(approval(["schedule", "agent"]), deps);
     expect(deps.repo.forUsers).toHaveBeenLastCalledWith(["aman", "bea", "cy"]);
+    deps.repo.forUsers.mockClear();
+    const { userIds, ...queuedBeforeUserIds } = approval([]);
+    await deliver(queuedBeforeUserIds as PushJob, deps);
+    expect(deps.repo.forUsers).toHaveBeenLastCalledWith(["aman", "bea", "cy"]);
   });
 
   it("an archived room, or a chat that's gone, sends nothing", async () => {

@@ -68,7 +68,7 @@ describe("push repo on Floci", () => {
     expect(await repo.forUsers([userId])).toEqual([]);
   });
 
-  it("a device that fails five sends in a row is forgotten; one that works or is saved again starts over", async () => {
+  it("a device that fails five sends in a row is forgotten; one that works or is saved again (even at the fifth) starts over", async () => {
     const { userId } = user("aman");
     const sub = device(1);
     await repo.save(userId, sub);
@@ -82,6 +82,11 @@ describe("push repo on Floci", () => {
     await repo.save(userId, sub);
     await repo.failed(read);
     expect((await stored()).failures).toBeUndefined();
+    for (let n = 0; n < 4; n++) await repo.failed(await stored());
+    const fourth = await stored();
+    await repo.save(userId, sub);
+    await repo.failed(fourth);
+    expect(await repo.forUsers([userId])).toHaveLength(1);
     for (let n = 0; n < 5; n++) await repo.failed(await stored());
     expect(await repo.forUsers([userId])).toEqual([]);
   });

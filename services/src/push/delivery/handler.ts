@@ -68,7 +68,8 @@ export async function deliver(job: PushJob, deps: DeliveryDeps = liveDeps()): Pr
   try {
     const room = await deps.room(job.roomId);
     if (!room || room.archived) return;
-    const targets = job.userIds.filter((id) => room.memberIds.includes(id));
+    // An approval queued by an older deploy has no userIds, and is treated like one nobody can see.
+    const targets = (job.userIds ?? []).filter((id) => room.memberIds.includes(id));
     // Any member may approve, so an approval with nobody to see it (a schedule's run that no person wrote in, or a
     // thread whose people all left) asks the whole room rather than waiting unseen until it expires.
     const userIds = job.kind === "approval" && !targets.length ? room.memberIds : targets;

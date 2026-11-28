@@ -30,16 +30,16 @@ export function pushRepo() {
   };
 
   /**
-   * Writes back a device as it was read, with its new failure count. Every save refreshes `createdAt`, so the condition
-   * leaves alone a device saved again since the read (its count starts over) or removed. Two deliveries failing at
-   * once can count as one, which only puts the drop off by a send.
+   * Writes back, or deletes, a device as it was read. Every save refreshes `createdAt`, so the condition leaves alone a
+   * device saved again since the read (its count starts over) or removed. Two deliveries failing at once can count as
+   * one, which only puts the drop off by a send.
    */
-  async function putIfUnchanged(sub: StoredSubscription) {
+  async function unlessChanged(sub: StoredSubscription, write: "put" | "delete") {
+    const condition = { ConditionExpression: "createdAt = :read", ExpressionAttributeValues: { ":read": sub.createdAt } };
+    const Key = subscriptionKey(sub.userId, sub.id);
     try {
-      await db.send(new PutCommand({
-        TableName, Item: { ...subscriptionKey(sub.userId, sub.id), ...sub },
-        ConditionExpression: "createdAt = :read", ExpressionAttributeValues: { ":read": sub.createdAt },
-      }));
+      if (write === "put") await db.send(new PutCommand({ TableName, Item: { ...Key, ...sub }, ...condition }));
+      else await db.send(new DeleteCommand({ TableName, Key, ...condition }));
     } catch (e) {
       if (!conditionFailed(e)) throw e;
     }
@@ -71,12 +71,11 @@ export function pushRepo() {
     /** A device whose sends keep failing is as good as gone, though its push service never said so. */
     async failed(sub: StoredSubscription): Promise<void> {
       const failures = (sub.failures ?? 0) + 1;
-      if (failures >= MAX_FAILURES) return remove(sub.userId, sub.id);
-      await putIfUnchanged({ ...sub, failures });
+      await (failures >= MAX_FAILURES ? unlessChanged(sub, "delete") : unlessChanged({ ...sub, failures }, "put"));
     },
 
     async delivered({ failures, ...sub }: StoredSubscription): Promise<void> {
-      if (failures) await putIfUnchanged(sub);
+      if (failures) await unlessChanged(sub, "put");
     },
 
     async forUsers(userIds: string[]): Promise<StoredSubscription[]> {

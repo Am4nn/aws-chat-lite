@@ -59,7 +59,16 @@ describe("pushRepo", () => {
     send.mockClear();
     await pushRepo().failed({ ...sub, failures: 4 });
     expect(send.mock.calls.map(([c]) => c)).toEqual([expect.any(DeleteCommand)]);
-    expect((send.mock.calls[0][0] as DeleteCommand).input.Key).toEqual({ pk, sk });
+    expect((send.mock.calls[0][0] as DeleteCommand).input).toMatchObject({
+      Key: { pk, sk }, ConditionExpression: "createdAt = :read", ExpressionAttributeValues: { ":read": sub.createdAt },
+    });
+  });
+
+  it("keeps a device saved again since it was read, even at the fifth failure", async () => {
+    const send = fakeTable([]);
+    send.mockRejectedValue(Object.assign(new Error("changed"), { name: "ConditionalCheckFailedException" }));
+    const { pk, sk, ...sub } = stored(1);
+    await expect(pushRepo().failed({ ...sub, failures: 4 })).resolves.toBeUndefined();
   });
 
   it("a send that works clears the count, and a device saved again or removed meanwhile is left alone", async () => {
