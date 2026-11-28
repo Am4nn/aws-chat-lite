@@ -25,9 +25,9 @@ const me = { userId: "u1", username: "aman" };
 describe("threads handler", () => {
   it("POST /threads starts the thread from the body and answers it: 201", async () => {
     const { start, handle } = setup();
-    const res = await handle(ev("POST /rooms/{roomId}/threads", { params: { roomId: "r" }, body: { text: "hi", clientId: "k1", model: "haiku", agentId: "a1" } }));
+    const res = await handle(ev("POST /rooms/{roomId}/threads", { params: { roomId: "r" }, body: { text: "hi", clientId: "k1", model: "haiku", agentId: "a1", attachments: [{ key: "k" }] } }));
     expect(res.statusCode).toBe(201);
-    expect(start).toHaveBeenCalledWith(me, "r", { text: "hi", clientId: "k1", model: "haiku", agentId: "a1" });
+    expect(start).toHaveBeenCalledWith(me, "r", { text: "hi", clientId: "k1", model: "haiku", agentId: "a1", attachments: [{ key: "k" }] });
     expect(JSON.parse(res.body as string)).toEqual({ thread: { threadId: "t1", status: "running" }, message: { seq: 1 } });
   });
 

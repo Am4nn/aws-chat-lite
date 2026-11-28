@@ -5,12 +5,13 @@ import { RoomAgentsContext } from "@/lib/client/agents";
 import { bff, errorText } from "@/lib/client/bff";
 import { useModelPick } from "@/lib/client/ModelsProvider";
 import { useThreads } from "@/lib/client/ThreadsProvider";
-import type { Me, Member, ThreadSummary } from "@/lib/types";
+import type { Attachment, Me, Member, ThreadSummary } from "@/lib/types";
 import { useToast } from "@/components/overlays/Toast";
 import { useNavigate } from "@/components/shell/NavPending";
 import { ArchivedNotice } from "@/components/chat/ArchivedNotice";
 import { Composer } from "@/components/chat/Composer";
 import { ModelPill } from "@/components/chat/ModelPill";
+import { useUploads } from "@/components/chat/useUploads";
 import { AgentAvatar } from "@/components/ui/AgentAvatar";
 import { UserBubble } from "./UserBubble";
 
@@ -22,23 +23,28 @@ export function NewThread({ roomId, me, members, archived }: { roomId: string; m
   const navigate = useNavigate();
   const toast = useToast();
   const { apply } = useThreads();
-  const [sent, setSent] = useState<{ text: string; failed: boolean } | null>(null);
+  const uploads = useUploads(roomId);
+  const [sent, setSent] = useState<{ text: string; attachments: Attachment[]; failed: boolean } | null>(null);
   const [pick, setPick] = useModelPick("new");
   const agents = useContext(RoomAgentsContext);
   const [agentId, setAgentId] = useState("agent");
   const agentName = agents.find((a) => a.agentId === agentId)?.name ?? "agent";
 
-  async function start(text: string) {
-    setSent({ text, failed: false });
+  async function start(text: string, attachments: Attachment[]) {
+    setSent({ text, attachments, failed: false });
     try {
       const { thread } = await bff<{ thread: ThreadSummary }>(`/bff/api/rooms/${roomId}/threads`, {
-        body: { text, clientId: crypto.randomUUID(), model: pick, agentId },
+        body: {
+          text, clientId: crypto.randomUUID(), model: pick, agentId,
+          // The pending row's local previews stay here; the server signs its own links.
+          attachments: attachments.map(({ key, name, size, type }) => ({ key, name, size, type })),
+        },
       });
       // The room's layout isn't fetched again on this navigation, so the new thread joins the list from the reply.
       apply(thread);
       navigate(`/r/${roomId}/t/${thread.number}`, { replace: true });
     } catch (e) {
-      setSent({ text, failed: true });
+      setSent({ text, attachments, failed: true });
       toast(errorText(e), "error");
     }
   }
@@ -63,8 +69,8 @@ export function NewThread({ roomId, me, members, archived }: { roomId: string; m
           </div>
           {sent && (
             <UserBubble
-              text={sent.text} attachments={[]} members={members} enter status={sent.failed ? "failed" : "pending"}
-              onRetry={() => void start(sent.text)} onDiscard={() => setSent(null)}
+              text={sent.text} attachments={sent.attachments} members={members} enter status={sent.failed ? "failed" : "pending"}
+              onRetry={() => void start(sent.text, sent.attachments)} onDiscard={() => setSent(null)}
             />
           )}
         </div>
@@ -73,10 +79,9 @@ export function NewThread({ roomId, me, members, archived }: { roomId: string; m
         ? <ArchivedNotice />
         : (
           <Composer
-            members={members} meId={me.userId} mode={null} placeholder={`Ask @${agentName} anything…`}
-            onModeChange={() => {}} onSaveEdit={() => {}} onEditLast={() => false} onTyping={() => {}}
-            onSend={(text) => { if (!sent || sent.failed) void start(text); }}
-            pill={<ModelPill value={pick} onChange={setPick} taint={[]} />}
+            members={members} meId={me.userId} uploads={uploads} placeholder={`Ask @${agentName} anything…`} onTyping={() => {}}
+            onSend={(text) => { if (!sent || sent.failed) void start(text, uploads.take()); }}
+            pill={<ModelPill value={pick} onChange={setPick} taint={uploads.uploads.length ? ["attachment"] : []} />}
           />
         )}
     </div>
