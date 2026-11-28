@@ -10,8 +10,8 @@ const fake = vi.hoisted(() => ({
   broadcast: vi.fn(async () => {}),
   routeSend: vi.fn(),
   files: {} as Record<string, { path: string; size: number; contentType: string; objectKey: string }>,
-  copy: vi.fn(async () => {}),
-  deleted: vi.fn(async () => {}),
+  copy: vi.fn(async (_from: string, _to: string) => {}),
+  deleted: vi.fn(async (_keys: string[]) => {}),
 }));
 vi.mock("../../rooms/repo.js", () => ({
   roomDirectory: async () => ({
