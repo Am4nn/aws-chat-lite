@@ -80,6 +80,10 @@ describe("room_post", () => {
     expect([ROOM_POST.spec.name, ROOM_POST.kind, ROOM_POST.write]).toEqual(["room_post", "room_post", true]);
   });
 
+  it("requires a chat and text (empty beside images)", () => {
+    expect(ROOM_POST.spec.inputSchema).toMatchObject({ required: ["chat", "text"] });
+  });
+
   it("refuses an empty or overlong post, then one past the room's cap, before anyone is asked", async () => {
     expect(await ROOM_POST.check!({ chat: "general", text: "  " }, env)).toBe("A post needs text or an image.");
     expect(await ROOM_POST.check!({ chat: "general", images: [] }, env)).toBe("A post needs text or an image.");

@@ -112,19 +112,19 @@ export const ROOM_POST: Tool = {
   spec: {
     name: "room_post",
     description: "Post a message in one of this room's people chats, as yourself. @mention people to notify them. A post "
-      + "can attach images from the room's files by path, shown inline; text is optional then. A post can't use "
+      + "can attach images from the room's files by path, shown inline; text may be empty then. A post can't use "
       + "@everyone, mention agents or tag threads.",
     inputSchema: {
       type: "object",
       properties: {
         chat: { type: "string", description: "The chat's name, like general." },
-        text: { type: "string" },
+        text: { type: "string", description: "May be empty when the post has images." },
         images: {
           type: "array", items: { type: "string" }, maxItems: MAX_ATTACHMENTS,
           description: "Paths of PNG, JPEG, GIF or WebP images in the room's files, like images/cat.jpg.",
         },
       },
-      required: ["chat"],
+      required: ["chat", "text"],
     },
   },
   kind: "room_post",

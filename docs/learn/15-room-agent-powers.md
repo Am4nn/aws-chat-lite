@@ -9,7 +9,7 @@ and Bypass.
 
 - Read tools: `room_list`, `room_read`, `room_search`, `room_members`. They return only this room's data.
 - `room_post` posts in a channel as the agent: author `agent`, the agent's name, an AI tag, and a `from #thread` link.
-  It can attach up to 5 images from the room's files by path (PNG, JPEG, GIF or WebP); text is optional then.
+  It can attach up to 5 images from the room's files by path (PNG, JPEG, GIF or WebP); text may be empty then.
 - `agent_create` and `agent_edit` make and change agents, bounded by what the creating agent itself may do.
 - An agent's `delegates` list says which other agents it may hand work to.
 - A room can't connect to chat-lite's own MCP server (a confused deputy); Linear and Notion are one click in the catalog.
@@ -19,7 +19,8 @@ and Bypass.
   classification as private content. After that, calls that would carry the chat out (web calls, internet in the
   sandbox, GitHub, MCP tools) ask a member in every mode, Bypass included, and so does anything destructive. So do
   `agent_create` and `agent_edit` from a thread holding private content; a `room_post` from one asks in Ask and Auto
-  but not in Bypass. The mode
+  but not in Bypass, so in Bypass an agent may post text from a thread holding private content (GitHub, MCP, sandbox,
+  attachments) into a channel without asking. The mode
   loosens the default; the floor is checked first and the mode can't override it. A denied call stays denied.
 - **Why posts bypass routing.** A post is stored as a plain agent message and never goes through the mention and
   thread-tag router. Otherwise one agent could start another agent's thread with `@name` or fan out copies with `#3`,
