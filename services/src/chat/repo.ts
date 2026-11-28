@@ -194,6 +194,7 @@ export function chatRepo() {
       const message: Message = {
         ...at, seq, authorId: user.userId, authorName: user.username, clientId: input.clientId, text,
         createdAt: new Date().toISOString(), attachments, reactions: {}, mentions, everyone,
+        ...(opts.copy && { copy: true as const }),
         ...(opts.agentPost && { agentPost: opts.agentPost }),
         ...(quoted && { replyTo: { seq: quoted.seq, authorName: quoted.authorName, excerpt: excerpt(forReaders(quoted).text) } }),
       };

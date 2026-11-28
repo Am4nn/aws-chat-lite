@@ -149,10 +149,11 @@ describe("mention pushes", () => {
     expect(pushed).toMatchObject([{ kind: "mention", seq: 1, text: "@cy @bea hi", userIds: ["u2"] }]);
   });
 
-  it("a copy of a message sent elsewhere tells no one again", async () => {
+  it("a copy of a message sent elsewhere tells no one again, and says it is a copy", async () => {
     roomOfThree(stored());
-    await chatRepo().send(me, { ...at, clientId: "k", text: "@bea" }, { text: "@bea", attachments: [] }, { copy: true });
+    const copy = await chatRepo().send(me, { ...at, clientId: "k", text: "@bea" }, { text: "@bea", attachments: [] }, { copy: true });
     expect(pushed).toEqual([]);
+    expect(copy).toMatchObject({ copy: true, mentions: ["u2"] });
   });
 });
 

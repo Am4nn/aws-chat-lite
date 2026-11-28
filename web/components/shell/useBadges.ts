@@ -40,7 +40,7 @@ export function useBadges({ view, rooms, meId, openChatIds }: { view: RoomView; 
 
   useLiveEvent("message.new", ({ message: m }) => {
     if (m.roomId === roomId && !chats.some((c) => c.chatId === m.chatId)) {
-      if (m.authorId !== meId && (m.everyone || m.mentions.includes(meId))) countThreadMention(m.chatId);
+      if (!m.copy && m.authorId !== meId && (m.everyone || m.mentions.includes(meId))) countThreadMention(m.chatId);
       return;
     }
     if (m.roomId === roomId) return update(m.chatId, (c) => ({ ...c, ...countMessage(c, m, meId) }));

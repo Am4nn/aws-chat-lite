@@ -27,6 +27,11 @@ export type Message = {
    * its thread opens with the schedule's prompt rather than the card.
    */
   threadRef?: { kind: "started"; threadId: string; seq?: number } | { kind: "delivered"; threads: { threadId: string; seq: number }[] };
+  /**
+   * Set on the server's copy of a people-chat message in a thread it was delivered to or started. Its mentions still
+   * mark it for the people named, but were counted (and sounded) once, on the original.
+   */
+  copy?: true;
   /** Set on a message an agent posted into a chat from a thread. */
   agentPost?: { threadId: string; number: number };
   /** Set on an agent's answer (`authorId: "agent"`): how the run that wrote it ended. */

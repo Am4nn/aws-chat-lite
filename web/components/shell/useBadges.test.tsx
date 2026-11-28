@@ -38,6 +38,12 @@ describe("useBadges", () => {
     expect(result.current.hasMentions("r1")).toBe(false);
   });
 
+  it("counts no mention for a channel message's copy in a thread, which the server counted once on the original", () => {
+    const { result } = renderHook(() => useBadges({ view, rooms: ROOMS, meId: "u1", openChatIds: [] }));
+    act(() => handlers["message.new"]({ message: { ...mention("t2").message, copy: true } }));
+    expect(result.current.threadMentions).toEqual({ t1: 2 });
+  });
+
   it("holds no mention on the thread that is open", () => {
     const { result } = renderHook(() => useBadges({ view, rooms: ROOMS, meId: "u1", openChatIds: ["t1"] }));
     expect(result.current.threadMentions).toEqual({});
