@@ -1,12 +1,14 @@
 "use client";
 
-import { Children, useContext, useMemo, type CSSProperties, type ReactNode } from "react";
+import { Children, useContext, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
+import { Check, Copy } from "lucide-react";
 import Markdown, { type Components, type Options } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { findAgentMentions, findMentions, type Mentionable } from "@/lib/client/mentions";
 import { findTags, RoomTagsContext, type RoomTags } from "@/lib/client/roomTags";
+import { useCopy } from "./useCopy";
 
 const LEAD = "mention-lead rounded-full bg-lime/15 px-1.5 py-px font-medium text-lime";
 const ALLOWED = ["p", "strong", "em", "code", "pre", "a", "br", "del"];
@@ -56,13 +58,33 @@ function TagLink({ href, label, kind }: { href: string; label: string; kind: "th
   );
 }
 
+/** A code block with its own copy button, shown on hover or focus, and always on touch screens, which have no hover. */
+function CodeBlock({ className, children }: { className: string; children?: ReactNode }) {
+  const pre = useRef<HTMLPreElement>(null);
+  const { copied, copy } = useCopy();
+  const label = copied ? "Copied" : "Copy code";
+  return (
+    <div className="group/code relative">
+      <pre ref={pre} className={className}>{children}</pre>
+      <button
+        onClick={() => copy(pre.current?.textContent ?? "")}
+        aria-label={label}
+        title={label}
+        className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-md bg-surface-2 text-text-3 opacity-0 transition-[opacity,color,scale] hover:text-text focus-visible:opacity-100 active:scale-90 group-hover/code:opacity-100 [@media(hover:none)]:opacity-100"
+      >
+        {copied ? <Check aria-hidden="true" size={13} className="text-lime" /> : <Copy aria-hidden="true" size={13} />}
+      </button>
+    </div>
+  );
+}
+
 const staticComponents: Components = {
   a: ({ href, children }) =>
     href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-sky underline">{children}</a> : <>{children}</>,
   code: ({ children, className }) => (
     <code className={`${className ?? ""} rounded bg-surface-3 px-1 font-mono text-[0.9em]`}>{children}</code>
   ),
-  pre: ({ children }) => <pre className="overflow-x-auto rounded-md bg-surface-3 p-2">{children}</pre>,
+  pre: ({ children }) => <CodeBlock className="overflow-x-auto rounded-md bg-surface-3 p-2">{children}</CodeBlock>,
 };
 
 const HEADING = "font-semibold leading-[1.4] text-text first:mt-0";
@@ -87,7 +109,7 @@ const richComponents: Components = {
     <div className="overflow-x-auto"><table className="border-collapse text-[14px]">{children}</table></div>
   ),
   pre: ({ children }) => (
-    <pre className="overflow-x-auto rounded-lg bg-surface-3 p-3 leading-[1.55] [&>code]:p-0 [&>code]:text-[13px]">{children}</pre>
+    <CodeBlock className="overflow-x-auto rounded-lg bg-surface-3 p-3 leading-[1.55] [&>code]:p-0 [&>code]:text-[13px]">{children}</CodeBlock>
   ),
 };
 

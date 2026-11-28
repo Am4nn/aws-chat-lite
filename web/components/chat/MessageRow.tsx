@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { memo, useContext, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { CircleAlert, CornerUpLeft, Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
+import { Check, CircleAlert, Copy, CornerUpLeft, Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
 import { RoomAgentsContext, useAgentNames } from "@/lib/client/agents";
 import { clockTime } from "@/lib/client/format";
 import type { Mentionable } from "@/lib/client/mentions";
@@ -18,6 +18,7 @@ import { AgentAvatar, AiTag } from "@/components/ui/AgentAvatar";
 import { Avatar } from "@/components/ui/Avatar";
 import { MessageAttachments } from "./Attachments";
 import { MessageText } from "./MessageText";
+import { useCopy } from "./useCopy";
 
 const EMOJI: Record<Reaction, string> = { thumbs: "👍", heart: "❤️", joy: "😂", tada: "🎉", eyes: "👀", check: "✅" };
 const REACTIONS = Object.keys(EMOJI) as Reaction[];
@@ -256,6 +257,7 @@ function Toolbar({ message: m, ctx, actions, pinned }: { message: Message; ctx: 
   const now = useNow(true, WINDOW_TICK_MS);
   const [picking, setPicking] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const { copied, copy } = useCopy();
   const ref = useRef<HTMLDivElement>(null);
   const smile = useRef<HTMLButtonElement>(null);
   const close = () => { setPicking(false); setConfirming(false); };
@@ -322,6 +324,11 @@ function Toolbar({ message: m, ctx, actions, pinned }: { message: Message; ctx: 
       </AnimatePresence>
       <ToolButton ref={smile} first label="Add reaction" onClick={() => setPicking((p) => !p)} pressed={picking}><SmilePlus aria-hidden="true" size={15} /></ToolButton>
       <ToolButton label="Reply" onClick={() => (started ? actions.replyInThread(started.threadId) : actions.reply(m))}><Reply aria-hidden="true" size={15} /></ToolButton>
+      {m.text && (
+        <ToolButton label={copied ? "Copied" : "Copy text"} onClick={() => copy(m.text)}>
+          {copied ? <Check aria-hidden="true" size={14} className="text-lime" /> : <Copy aria-hidden="true" size={14} />}
+        </ToolButton>
+      )}
       {canEdit(m, ctx.meId, now) && <ToolButton label="Edit" onClick={() => actions.edit(m)}><Pencil aria-hidden="true" size={14} /></ToolButton>}
       {canDelete(m, ctx.meId, ctx.role, now) && (confirming
         ? (

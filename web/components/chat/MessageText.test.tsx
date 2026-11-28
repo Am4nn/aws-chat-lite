@@ -1,7 +1,22 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RoomTagsContext, type RoomTags } from "@/lib/client/roomTags";
 import { MessageText } from "./MessageText";
+
+describe("MessageText code blocks", () => {
+  afterEach(cleanup);
+
+  it.each([false, true])("copies a code block's text from its own button (rich: %s)", async (rich) => {
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<MessageText text={"```\nnpm test\n```"} members={[]} rich={rich} />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy code" })));
+    expect(writeText).toHaveBeenCalledWith("npm test\n");
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+  });
+});
 
 const members = [{ userId: "u1", username: "alice" }];
 const html = (text: string) => renderToStaticMarkup(<MessageText text={text} members={members} />);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RoomAgentsContext } from "@/lib/client/agents";
 import type { Agent, Message, ThreadSummary } from "@/lib/types";
@@ -141,6 +141,28 @@ describe("MessageRow", () => {
     expect(out).toContain("the new empty states");
     expect(out).toContain("lucide-corner-up-left");
     expect(out).not.toMatch(LEFT_BAR);
+  });
+});
+
+describe("MessageRow Copy", () => {
+  afterEach(cleanup);
+
+  it("copies the message's text and says so for a moment", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(
+      <MessageRow
+        rowKey="k" message={{ ...message, text: "**ship** it" }} status={undefined} ctx={ctx} actions={actions} groupStart groupEnd
+        enter={false} editing={false} active={false} onActivate={noop}
+      />,
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy text" })));
+    expect(writeText).toHaveBeenCalledWith("**ship** it");
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.getByRole("button", { name: "Copy text" })).toBeTruthy();
+    vi.useRealTimers();
   });
 });
 
