@@ -1,4 +1,4 @@
-export type FileRow = { kind: "file" | "folder"; path: string; name: string; depth: number };
+type FileRow = { kind: "file" | "folder"; path: string; name: string; depth: number };
 
 type Folder = { folders: Map<string, Folder>; files: string[] };
 
