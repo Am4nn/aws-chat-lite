@@ -12,7 +12,14 @@ export function useCopy() {
     const timer = setTimeout(() => setCopied(false), COPIED_MS);
     return () => clearTimeout(timer);
   }, [copied]);
-  const copy = (text: string) =>
-    navigator.clipboard.writeText(text).then(() => setCopied(true), () => toast("Couldn't copy that.", "error"));
+  // The clipboard exists only on secure pages (https or localhost), so on plain http there is none to call.
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      toast("Couldn't copy that.", "error");
+    }
+  }
   return { copied, copy };
 }
