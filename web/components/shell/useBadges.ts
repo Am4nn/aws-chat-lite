@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { countMessage, countRead } from "@/lib/client/badges";
 import { useLiveEvent } from "@/lib/client/LiveProvider";
-import type { Chat, RoomSummary, RoomView } from "@/lib/types";
+import type { Chat, Message, RoomSummary, RoomView } from "@/lib/types";
 
 /** `mentions` without the chats in `ids`, and without zero counts. */
 const withoutOpen = (mentions: Record<string, number> | undefined, ids: string[]) =>
@@ -38,16 +38,43 @@ export function useBadges({ view, rooms, meId, openChatIds }: { view: RoomView; 
   const countThreadMention = (chatId: string) =>
     setThreadMentions((m) => (openChatIds.includes(chatId) ? m : { ...m, [chatId]: (m[chatId] ?? 0) + 1 }));
 
+  // The messages whose mention of me is in a count, so an edit that adds or drops one moves the count by exactly one.
+  // A mention counted by a fetch isn't known here; dropping that one waits for the next fetch.
+  const counted = useRef(new Set<string>());
+  const mentionsMe = (m: Message) => !m.copy && !m.deleted && m.authorId !== meId && (m.everyone || m.mentions.includes(meId));
+
   useLiveEvent("message.new", ({ message: m }) => {
+    const key = `${m.chatId}:${m.seq}`;
     if (m.roomId === roomId && !chats.some((c) => c.chatId === m.chatId)) {
-      if (!m.copy && m.authorId !== meId && (m.everyone || m.mentions.includes(meId))) countThreadMention(m.chatId);
+      if (mentionsMe(m)) {
+        counted.current.add(key);
+        countThreadMention(m.chatId);
+      }
       return;
     }
-    if (m.roomId === roomId) return update(m.chatId, (c) => ({ ...c, ...countMessage(c, m, meId) }));
+    if (m.roomId === roomId) {
+      if (mentionsMe(m)) counted.current.add(key);
+      return update(m.chatId, (c) => ({ ...c, ...countMessage(c, m, meId) }));
+    }
     if (m.authorId !== meId && (m.everyone || m.mentions.includes(meId))) setMentionedRooms((s) => new Set(s).add(m.roomId));
+  });
+  useLiveEvent("message.updated", ({ message: m }) => {
+    const key = `${m.chatId}:${m.seq}`;
+    if (m.roomId !== roomId || mentionsMe(m) === counted.current.has(key)) return;
+    const delta = mentionsMe(m) ? 1 : -1;
+    if (delta > 0) counted.current.add(key);
+    else counted.current.delete(key);
+    if (chats.some((c) => c.chatId === m.chatId)) {
+      return update(m.chatId, (c) => (delta > 0 && m.seq <= c.lastSeq - c.unread ? c : { ...c, mentions: Math.max(0, c.mentions + delta) }));
+    }
+    setThreadMentions((t) => {
+      if (delta > 0) return openChatIds.includes(m.chatId) ? t : { ...t, [m.chatId]: (t[m.chatId] ?? 0) + 1 };
+      return withoutOpen({ ...t, [m.chatId]: (t[m.chatId] ?? 0) - 1 }, []);
+    });
   });
   useLiveEvent("read", (e) => {
     if (e.roomId !== roomId) return;
+    for (const key of counted.current) if (key.startsWith(`${e.chatId}:`)) counted.current.delete(key);
     update(e.chatId, (c) => ({ ...c, ...countRead(c, e.lastReadSeq) }));
     setThreadMentions((m) => withoutOpen(m, [e.chatId]));
   });
