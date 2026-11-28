@@ -11,6 +11,7 @@ export type StoredSubscription = PushSubscriptionInput & { id: string; userId: s
  */
 export type PushJob =
   | { kind: "mention"; roomId: string; chatId: string; seq: number; authorName: string; text: string; everyone: boolean; userIds: string[] }
+  | { kind: "reply"; roomId: string; chatId: string; seq: number; authorName: string; text: string; userIds: string[] }
   | {
     kind: "run"; roomId: string; threadId: string; number: number; status: RunEndStatus;
     summary?: string; reason?: string; stoppedBy?: string; userIds: string[];

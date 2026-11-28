@@ -22,6 +22,15 @@ describe("noteFor", () => {
       .toMatchObject({ title: "bea mentioned you in #pr-check", url: "/r/R/t/7", tag: "thread-T" });
   });
 
+  it("a reply names its author and links to the chat or thread it is in", () => {
+    const reply: PushJob = { kind: "reply", roomId: "R", chatId: "C", seq: 5, authorName: "bea", text: "agreed,\nship it", userIds: ["u1"] };
+    expect(noteFor(reply, { room: "dev", name: "general" })).toEqual({
+      title: "bea replied to you in #general", body: "dev: agreed, ship it", url: "/r/R/c/C", tag: "chat-C", urgency: "normal",
+    });
+    expect(noteFor({ ...reply, chatId: "T" }, { room: "dev", name: "pr-check", thread: 7 }))
+      .toMatchObject({ title: "bea replied to you in #pr-check", url: "/r/R/t/7", tag: "thread-T" });
+  });
+
   it("cuts a long mention to 140 code points on one line", () => {
     const { body } = noteFor(mention({ text: `line one\n\n${"😀".repeat(200)}` }), { room: "dev", name: "general" });
     const excerpt = body.slice("dev: ".length);

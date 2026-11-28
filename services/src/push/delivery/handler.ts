@@ -33,9 +33,9 @@ async function readRoom(roomId: string): Promise<Room | undefined> {
 
 const threadName = async (roomId: string, number: number) => (await get(threadKey(roomId, number)))?.name as string | undefined;
 
-/** A mention's chat id may be a thread's: the chat's counter says which, and holds the thread's number. */
+/** A mention's or reply's chat id may be a thread's: the chat's counter says which, and holds the thread's number. */
 async function readPlace(job: PushJob): Promise<Place | undefined> {
-  if (job.kind !== "mention") {
+  if (job.kind === "run" || job.kind === "approval") {
     const name = await threadName(job.roomId, job.number);
     return name === undefined ? undefined : { name };
   }
@@ -60,9 +60,9 @@ const liveDeps = (): DeliveryDeps => ({
 });
 
 /**
- * Tells the job's targets who are still members on each of their devices, and forgets
- * the devices their push service no longer knows or that failed five sends in a row. Never throws: the function is invoked with retries off, because a
- * late duplicate notification is worse than a missed one.
+ * Tells the job's targets who are still members on each of their devices, and forgets the devices their push service
+ * no longer knows or that failed five sends in a row. Never throws: the function is invoked with retries off, because
+ * a late duplicate notification is worse than a missed one.
  */
 export async function deliver(job: PushJob, deps: DeliveryDeps = liveDeps()): Promise<void> {
   try {
