@@ -3,8 +3,8 @@
 ## What was built
 Agents can now read the room they work in, post in its channels as themselves, and set up other agents. How much of
 that happens without a person clicking Approve is a room setting: **Ask** (today's behaviour), **Auto** (agents post
-and set up agents without asking) or **Bypass** (every agent tool runs without asking, except deletes and calls that
-would carry room chat out). Admins set the mode and a cap on posts per run; the header shows a quiet badge in Auto
+and set up agents without asking) or **Bypass** (every agent tool runs without asking, except deletes, calls that
+would carry room chat out, and agent setup from a thread holding private content). Admins set the mode and a cap on posts per run; the header shows a quiet badge in Auto
 and Bypass.
 
 - Read tools: `room_list`, `room_read`, `room_search`, `room_members`. They return only this room's data.
@@ -16,7 +16,9 @@ and Bypass.
 ## Things worth knowing
 - **The floor is a taint-driven deny rule.** Reading room chat marks the thread (`room` taint), the same data
   classification as private content. After that, calls that would carry the chat out (web calls, internet in the
-  sandbox, GitHub, MCP tools) ask a member in every mode, Bypass included, and so does anything destructive. The mode
+  sandbox, GitHub, MCP tools) ask a member in every mode, Bypass included, and so does anything destructive. So do
+  `agent_create` and `agent_edit` from a thread holding private content; a `room_post` from one asks in Ask and Auto
+  but not in Bypass. The mode
   loosens the default; the floor is checked first and the mode can't override it. A denied call stays denied.
 - **Why posts bypass routing.** A post is stored as a plain agent message and never goes through the mention and
   thread-tag router. Otherwise one agent could start another agent's thread with `@name` or fan out copies with `#3`,
