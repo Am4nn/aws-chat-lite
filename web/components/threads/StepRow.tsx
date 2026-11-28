@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ChevronRight } from "lucide-react";
+import { BookOpen, ChevronRight } from "lucide-react";
 import { formatElapsed, formatStepTime } from "@/lib/client/format";
 import { splitSyncLines, type RunItem } from "@/lib/client/run";
 import { useNow } from "@/lib/client/useNow";
@@ -28,6 +28,7 @@ export function RunningArc({ size = 15 }: { size?: number }) {
  * the run, so it slides in (rows revealed by expanding a finished run come in with their list instead).
  * A step handed to a helper agent is one row, "Asked @helper" with the task; it opens, even while the helper works,
  * onto the helper's own steps (`nested`: drawn smaller) and then its answer, all on one card with the row.
+ * A skill being read shows as a book and the skill's name, since the tool's own name says less than which skill it is.
  */
 export function StepRow({ roomId, step, enter, nested = false }: { roomId: string; step: Step; enter: boolean; nested?: boolean }) {
   const reduced = useReducedMotion();
@@ -85,6 +86,8 @@ export function StepRow({ roomId, step, enter, nested = false }: { roomId: strin
         </span>
         {helper
           ? <span className={`shrink-0 text-[12.5px] font-medium ${running ? "shimmer" : ""}`}>Asked @{helper.agentName}</span>
+          : step.name === "skill_read"
+          ? <BookOpen role="img" aria-label="Skill" size={nested ? 12 : 14} className="shrink-0 text-text-3" />
           : <span className={`shrink-0 font-mono ${nested ? "text-[12px] text-text-2" : "text-[12.5px]"} ${running ? "shimmer" : ""}`}>{step.name}</span>}
         <span className={`min-w-0 truncate ${nested ? "text-[12px] text-text-3" : "text-[12.5px] text-text-2"}`}>{helper ? `“${helper.task}”` : step.detail}</span>
         <span className={`ml-auto shrink-0 font-mono text-[11.5px] tabular-nums ${running ? "text-lime" : step.status === "failed" ? "text-amber" : "text-text-3"}`}>
