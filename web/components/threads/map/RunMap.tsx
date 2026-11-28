@@ -9,6 +9,7 @@ import { useNow } from "@/lib/client/useNow";
 import { useRunStream } from "@/lib/client/useRunStream";
 import { threadRuns } from "@/lib/client/threadRuns";
 import type { Message, ThreadSummary } from "@/lib/types";
+import { useMarkRead } from "@/components/chat/useMarkRead";
 import { Spinner } from "@/components/ui/Spinner";
 import { MapEdges } from "./MapEdges";
 import { MapNode } from "./MapNode";
@@ -32,6 +33,8 @@ type Turn = { runId: string; prompt: string };
  */
 export function ThreadMap({ thread: initial, runId, messages }: { thread: ThreadSummary; runId?: string; messages: Message[] }) {
   const thread = useThreads().byId(initial.threadId) ?? initial;
+  // The Map shows the thread as the server rendered it, so opening it reads that much.
+  useMarkRead({ roomId: thread.roomId, chatId: thread.threadId, newest: messages.at(-1)?.seq ?? 0, atNewest: true });
   const runs = threadRuns(messages, thread.runId);
   const target = runId ?? runs.at(-1)?.runId;
   const [count, setCount] = useState(() => Math.max(TURNS_PAGE, runs.length - runs.findIndex((r) => r.runId === target)));

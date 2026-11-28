@@ -80,7 +80,7 @@ function CodeBlock({ className, children }: { className: string; children?: Reac
 
 const staticComponents: Components = {
   a: ({ href, children }) =>
-    href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-sky underline">{children}</a> : <>{children}</>,
+    href ? <a href={href} title={URL.canParse(href) ? new URL(href).host : undefined} target="_blank" rel="noopener noreferrer" className="text-sky underline">{children}</a> : <>{children}</>,
   code: ({ children, className }) => (
     <code className={`${className ?? ""} rounded bg-surface-3 px-1 font-mono text-[0.9em]`}>{children}</code>
   ),

@@ -79,7 +79,7 @@ export function Sidebar({
         <div className="flex h-[30px] items-center pb-1.5 pl-2.5">
           <h2 id={headingId} className="text-[11.5px] font-semibold text-text-3">Chats</h2>
           {canManage && (
-            <button onClick={onNewChat} aria-label="New chat" className="ml-auto grid size-6 place-items-center rounded-md text-text-3 transition-[background-color,color,scale] hover:bg-surface-3 hover:text-text active:scale-90">
+            <button onClick={onNewChat} aria-label="New chat" className="ml-auto grid size-6 place-items-center [@media(pointer:coarse)]:size-8 rounded-md text-text-3 transition-[background-color,color,scale] hover:bg-surface-3 hover:text-text active:scale-90">
               <Plus aria-hidden="true" size={14} />
             </button>
           )}
@@ -237,7 +237,7 @@ function RowMenu({ name, actions }: { name: string; actions: MenuAction[] }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={toggle}
-        className="grid size-7 place-items-center rounded-md text-text-3 opacity-0 transition-[opacity,background-color,color,scale] hover:bg-surface-3 hover:text-text focus-visible:opacity-100 active:scale-90 aria-expanded:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+        className="grid size-7 place-items-center [@media(pointer:coarse)]:size-8 rounded-md text-text-3 opacity-0 transition-[opacity,background-color,color,scale] hover:bg-surface-3 hover:text-text focus-visible:opacity-100 active:scale-90 aria-expanded:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
       >
         <MoreHorizontal aria-hidden="true" size={15} />
       </button>
