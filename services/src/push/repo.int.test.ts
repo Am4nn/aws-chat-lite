@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { chatRepo } from "../chat/repo.js";
 import { roomsRepo } from "../rooms/repo.js";
 import { threadsRepo } from "../threads/repo.js";
-import { queryAll } from "../lib/db.js";
+import { GetCommand } from "@aws-sdk/lib-dynamodb";
+import { docClient, queryAll, tableName } from "../lib/db.js";
 import { deliver } from "./delivery/handler.js";
 import { pushRepo } from "./repo.js";
 
@@ -20,6 +21,9 @@ function device(n: number | string) {
     keys: { p256dh: ecdh.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") },
   };
 }
+
+const owner = async (id: string) =>
+  (await docClient().send(new GetCommand({ TableName: tableName(), Key: { pk: `PUSHENDPOINT#${id}`, sk: "OWNER" }, ConsistentRead: true }))).Item;
 
 const pushed = (userId: string) => queryAll({
   KeyConditionExpression: "pk = :p AND begins_with(sk, :s)", ConsistentRead: true,
@@ -66,6 +70,16 @@ describe("push repo on Floci", () => {
     const { id } = await repo.save(userId, device(1));
     await repo.remove(userId, id);
     expect(await repo.forUsers([userId])).toEqual([]);
+    expect(await owner(id)).toBeUndefined();
+  });
+
+  it("removing a device another user took over leaves their claim on the browser", async () => {
+    const [before, after] = [user("aman"), user("bea")];
+    const sub = device(1);
+    const { id } = await repo.save(before.userId, sub);
+    await repo.save(after.userId, sub);
+    await repo.remove(before.userId, id);
+    expect(await owner(id)).toMatchObject({ userId: after.userId });
   });
 
   it("a device that fails five sends in a row is forgotten; one that works or is saved again (even at the fifth) starts over", async () => {

@@ -38,14 +38,16 @@ describe("pushRepo", () => {
     }) as never);
     await pushRepo().save("u1", { endpoint, keys });
     const deleted = send.mock.calls.map(([c]) => c).filter((c) => c instanceof DeleteCommand) as DeleteCommand[];
-    expect(deleted.map((d) => d.input.Key)).toEqual([{ pk: "USER#u2", sk: `PUSH#${id}` }]);
+    expect(deleted.map((d) => d.input.Key)).toEqual([{ pk: "USER#u2", sk: `PUSH#${id}` }, { pk: `PUSHENDPOINT#${id}`, sk: "OWNER" }]);
+    // The owner record now names u1, so only a record still naming u2 would go.
+    expect(deleted[1]!.input.ExpressionAttributeValues).toEqual({ ":u": "u2" });
   });
 
   it("keeps a user's 10 newest devices", async () => {
     const send = fakeTable([3, 1, 11, 2, 4, 5, 6, 7, 8, 9, 10, 12].map(stored));
     await pushRepo().save("u1", { endpoint: "https://fcm.googleapis.com/fcm/send/12", keys });
     const deleted = send.mock.calls.map(([c]) => c).filter((c) => c instanceof DeleteCommand) as DeleteCommand[];
-    expect(deleted.map((d) => d.input.Key)).toEqual([{ pk: "USER#u1", sk: "PUSH#s1" }, { pk: "USER#u1", sk: "PUSH#s2" }]);
+    expect(deleted.map((d) => d.input.Key).filter((k) => k?.pk === "USER#u1")).toEqual([{ pk: "USER#u1", sk: "PUSH#s1" }, { pk: "USER#u1", sk: "PUSH#s2" }]);
   });
 
   it("counts a device's failed sends in a row, only while it is the device that was read, and forgets it at the fifth", async () => {
@@ -58,10 +60,26 @@ describe("pushRepo", () => {
     expect(put.input.ExpressionAttributeValues).toEqual({ ":read": sub.createdAt });
     send.mockClear();
     await pushRepo().failed({ ...sub, failures: 4 });
-    expect(send.mock.calls.map(([c]) => c)).toEqual([expect.any(DeleteCommand)]);
+    expect(send.mock.calls.map(([c]) => c)).toEqual([expect.any(DeleteCommand), expect.any(DeleteCommand)]);
     expect((send.mock.calls[0][0] as DeleteCommand).input).toMatchObject({
       Key: { pk, sk }, ConditionExpression: "createdAt = :read", ExpressionAttributeValues: { ":read": sub.createdAt },
     });
+    expect((send.mock.calls[1][0] as DeleteCommand).input).toMatchObject({ Key: { pk: "PUSHENDPOINT#s1", sk: "OWNER" } });
+  });
+
+  it("forgets whose browser a removed device was, unless someone else has taken it over since", async () => {
+    const send = fakeTable([]);
+    await pushRepo().remove("u1", "s1");
+    const deletes = send.mock.calls.map(([c]) => (c as DeleteCommand).input);
+    expect(deletes).toEqual([
+      expect.objectContaining({ Key: { pk: "USER#u1", sk: "PUSH#s1" } }),
+      expect.objectContaining({ Key: { pk: "PUSHENDPOINT#s1", sk: "OWNER" }, ConditionExpression: "userId = :u", ExpressionAttributeValues: { ":u": "u1" } }),
+    ]);
+    send.mockImplementation((async (c: DeleteCommand) => {
+      if (c.input.Key?.sk === "OWNER") throw Object.assign(new Error("taken"), { name: "ConditionalCheckFailedException" });
+      return {};
+    }) as never);
+    await expect(pushRepo().remove("u1", "s1")).resolves.toBeUndefined();
   });
 
   it("keeps a device saved again since it was read, even at the fifth failure", async () => {
