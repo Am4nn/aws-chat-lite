@@ -11,6 +11,7 @@ import { sidebarThreads } from "@/lib/client/threads";
 import { useThreads } from "@/lib/client/ThreadsProvider";
 import { useNow } from "@/lib/client/useNow";
 import { useTimeZone } from "@/lib/client/useTimeZone";
+import { isComposerShortcut } from "@/lib/keys";
 import { saveNavCollapsed } from "@/lib/client/navCookie";
 import { NARROW_QUERY, useIsNarrow, useIsPhone } from "@/lib/client/useIsPhone";
 import { skeletonKind } from "@/lib/client/navTarget";
@@ -112,6 +113,17 @@ export function RoomShell({ view, rooms, me, serverTimeZone, navHidden, children
   useEffect(() => {
     if (status === "open") live.request("subscribe", { roomId }).catch(() => {});
   }, [live, status, roomId]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const composer = document.getElementById("composer");
+      if (!composer || !isComposerShortcut(e)) return;
+      e.preventDefault();
+      composer.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Thread labels, the agent picker and the @ list read the agents from the room view, so a change fetches it again.
   useLiveEvent("agents.changed", (e) => {
