@@ -8,6 +8,8 @@ import { ImageViewer, isPlainClick } from "@/components/overlays/ImageViewer";
 /** Signed links last an hour; signing again a little sooner keeps the full-size link working in a thread left open. */
 const RESIGN_MS = 50 * 60_000;
 
+const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
 /**
  * The images a run (or one of its steps) made, side by side. Clicking one opens the viewer, which steps through them
  * all, so each picture reports its signed link here as it gets one.
@@ -21,7 +23,7 @@ export function GeneratedImages({ roomId, images }: { roomId: string; images: Im
       {images.map((image, i) => <GeneratedImage key={image.path} roomId={roomId} image={image} onSigned={onSigned} onOpen={() => setViewing(i)} />)}
       {viewing !== null && (
         <ImageViewer
-          images={images.map((image) => ({ url: links[image.path], name: image.path.slice(image.path.lastIndexOf("/") + 1) }))}
+          images={images.map((image) => ({ url: links[image.path], name: fileName(image.path) }))}
           start={viewing}
           onClose={() => setViewing(null)}
         />
@@ -42,6 +44,7 @@ function GeneratedImage({ roomId, image, onSigned, onOpen }: {
   const [href, setHref] = useState<string>();
   const [problem, setProblem] = useState<string>();
   const [loaded, setLoaded] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let current = true;
@@ -64,26 +67,39 @@ function GeneratedImage({ roomId, image, onSigned, onOpen }: {
       current = false;
       clearInterval(timer);
     };
-  }, [roomId, image.path, onSigned]);
+  }, [roomId, image.path, onSigned, attempt]);
 
   const box = "relative block w-full max-w-[360px] overflow-hidden rounded-xl border border-line bg-surface-2";
   const style = { aspectRatio: image.aspect.replace(":", "/") };
 
+  // The link may have expired, so trying again signs a new one rather than reloading the old.
+  const retry = () => {
+    setProblem(undefined);
+    setSrc(undefined);
+    setLoaded(false);
+    setAttempt((n) => n + 1);
+  };
+
   if (problem || !src) {
     return (
       <div style={style} className={`${box} grid place-items-center p-4`}>
-        {problem && <p className="text-center text-[13px] text-text-3">{problem}</p>}
+        {problem && (
+          <div className="flex flex-col items-center gap-2 text-center text-[13px] text-text-3">
+            <p>{problem}</p>
+            <button onClick={retry} className="rounded-md px-2 py-1 text-text-2 transition-[background-color,color,scale] hover:bg-surface-3 hover:text-text active:scale-95">Retry</button>
+          </div>
+        )}
       </div>
     );
   }
   return (
     <a
-      href={href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${image.path}`} style={style}
+      href={href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${fileName(image.path)}`} style={style}
       onClick={(e) => { if (isPlainClick(e)) { e.preventDefault(); onOpen(); } }}
       className={`${box} transition-[border-color,scale] hover:border-line-strong active:scale-[0.99]`}
     >
       <img
-        src={src} alt={image.path} onLoad={() => setLoaded(true)} onError={() => setProblem("This image couldn't load.")}
+        src={src} alt={fileName(image.path)} onLoad={() => setLoaded(true)} onError={() => setProblem("This image couldn't load.")}
         className={`size-full object-cover transition-opacity duration-300 ease-out motion-reduce:transition-none ${loaded ? "opacity-100" : "opacity-0"}`}
       />
     </a>
