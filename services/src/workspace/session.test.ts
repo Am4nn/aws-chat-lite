@@ -4,7 +4,7 @@ import { Conflict } from "../lib/errors.js";
 import { DEAD_AFTER_MS } from "../runs/model.js";
 import { SandboxGone, type Sandbox } from "../sandbox/sandbox.js";
 import { LIST_CODE, type Listing } from "../sandbox/scripts.js";
-import { MAX_ROOM_FILES, OVER_QUOTA, TOO_MANY } from "./limits.js";
+import { MAX_ROOM_FILES, OVER_QUOTA, SKIPPED_DIRS, TOO_MANY } from "./limits.js";
 import { pathClash } from "./paths.js";
 import { QuotaError } from "./repo.js";
 import { closeSandbox, runSandbox, type SandboxDeps, type Session } from "./session.js";
@@ -46,8 +46,9 @@ function memorySandbox() {
     async exec(handle, { code }) {
       const files = session(handle);
       if (code === LIST_CODE) {
+        const listed = [...files].filter(([path]) => !path.split("/").some((dir) => SKIPPED_DIRS.includes(dir)));
         const listing = state.listing({
-          files: [...files].map(([path, bytes]) => ({ path, size: bytes.length, sha256: sha(bytes) })), unreadable: [], badNames: [], more: 0,
+          files: listed.map(([path, bytes]) => ({ path, size: bytes.length, sha256: sha(bytes) })), unreadable: [], badNames: [], more: 0,
         });
         return { stdout: typeof listing === "string" ? listing : JSON.stringify(listing), stderr: "", exitCode: 0, timedOut: false };
       }
@@ -157,7 +158,7 @@ async function setup(opts: { onCreate?: (items: Map<string, Session>) => void } 
   const notified: unknown[] = [];
   const deps: SandboxDeps = {
     sandbox: async () => box.sandbox, sessions: store.sessions, files: room.files, storage: room.storage,
-    notify: async (_roomId, event) => void notified.push(event),
+    notify: async (_roomId, event) => void notified.push(event), skills: async () => [],
   };
   await room.upload("a.txt", "alpha");
   await room.upload("c.txt", "gamma");
@@ -312,6 +313,34 @@ describe("runSandbox", () => {
     expect(box.log.execs).toBe(2);
     expect(box.log.written.sort()).toEqual(["a.txt", "a.txt", "c.txt", "c.txt"]);
     expect(store.items.get(RUN.runId)?.handle).toBe("h2");
+  });
+
+  describe("skills", () => {
+    const reviewing = { ...RUN, skillVersions: { "pr-review": { skillId: "s1", version: 2 } } };
+    const skillFiles = (skillId: string, version: number) =>
+      skillId === "s1" && version === 2 ? [{ path: "SKILL.md", bytes: text("Check the tests.") }, { path: "scripts/check.py", bytes: text("print(1)") }] : [];
+
+    it("copies the run's skills, at their fixed versions, under .skills/ when the session opens, and never saves them to the room", async () => {
+      const { box, room, deps } = await setup();
+      deps.skills = async (skillId, version) => skillFiles(skillId, version);
+      box.state.onExec = async (files) => void files.set(".skills/pr-review/SKILL.md", text("edited"));
+      const result = await runSandbox(reviewing, 1, shell(), { deps });
+      expect(box.log.written).toEqual(expect.arrayContaining([".skills/pr-review/SKILL.md", ".skills/pr-review/scripts/check.py"]));
+      expect(result.synced).toEqual(none);
+      expect([...room.index.keys()].some((p) => p.startsWith(".skills/"))).toBe(false);
+
+      box.log.written = [];
+      await runSandbox(reviewing, 2, shell(), { deps });
+      expect(box.log.written).toEqual([]);
+    });
+
+    it("copies them again into a session that replaced a lost one", async () => {
+      const { box, deps } = await setup();
+      deps.skills = async (skillId, version) => skillFiles(skillId, version);
+      box.state.goneOnExec = 1;
+      await runSandbox(reviewing, 1, shell(), { deps });
+      expect(box.sessions.get("h2")!.has(".skills/pr-review/SKILL.md")).toBe(true);
+    });
   });
 
   it("gives up when the sandbox is lost twice, leaving no session behind", async () => {

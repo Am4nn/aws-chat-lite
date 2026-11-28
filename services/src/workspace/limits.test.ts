@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { sandboxCostMicros } from "./limits.js";
+import { sandboxCostMicros, SKIPPED_DIRS } from "./limits.js";
+
+describe("SKIPPED_DIRS", () => {
+  it("never syncs the skills' copies back to the room", () => {
+    expect(SKIPPED_DIRS).toContain(".skills");
+  });
+});
 
 describe("sandboxCostMicros", () => {
   it("charges at least one second and rounds up", () => {
