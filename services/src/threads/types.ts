@@ -61,7 +61,7 @@ export type McpApp = { grantId: string; clientName: string; scopes: Scope[]; cre
 /** How much of what an agent does in a room waits for a member: everything that writes (ask), only the risky (auto), or nothing (bypass). */
 export type ApprovalMode = "ask" | "auto" | "bypass";
 
-export type AuditKind = "asked" | "tool" | "approved" | "denied" | "expired" | "cancelled" | "connected" | "disconnected" | "timeout" | "mode" | "cap";
+export type AuditKind = "asked" | "tool" | "approved" | "denied" | "expired" | "cancelled" | "connected" | "disconnected" | "timeout" | "mode" | "cap" | "skill";
 export type AuditEntry = {
   id: string; at: string; actor: string; kind: AuditKind; threadNumber?: number; tool?: string; detail: string;
   /** The agent that made the call or answered the ask. */
