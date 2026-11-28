@@ -32,6 +32,13 @@ const TYPES: Record<string, string> = {
 };
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
+export function skillName(raw: unknown): string {
+  if (typeof raw !== "string" || raw.length > SKILL_LIMITS.nameMax || !NAME.test(raw)) {
+    throw new ValidationError("A skill's name uses a-z, 0-9 and dashes, up to 64 characters.");
+  }
+  return raw;
+}
+
 /** The name, description and required tools from SKILL.md's frontmatter, and the instructions after it. */
 export function parseSkillMd(text: string): { name: string; description: string; requires: ToolKind[]; body: string } {
   const match = FRONTMATTER.exec(text);
@@ -44,15 +51,12 @@ export function parseSkillMd(text: string): { name: string; description: string;
     throw e;
   }
   const { name, description, requires = [] } = (front ?? {}) as Record<string, unknown>;
-  if (typeof name !== "string" || name.length > SKILL_LIMITS.nameMax || !NAME.test(name)) {
-    throw new ValidationError("A skill's name uses a-z, 0-9 and dashes, up to 64 characters.");
-  }
   const summary = typeof description === "string" ? description.trim() : "";
   if (!summary || summary.length > SKILL_LIMITS.descriptionMax) throw new ValidationError("A skill's description is 1 to 300 characters.");
   if (!Array.isArray(requires) || !requires.every((k) => KINDS.includes(k))) {
     throw new ValidationError(`requires lists tools from: ${KINDS.join(", ")}.`);
   }
-  return { name, description: summary, requires: KINDS.filter((k) => requires.includes(k)), body: text.slice(match[0].length) };
+  return { name: skillName(name), description: summary, requires: KINDS.filter((k) => requires.includes(k)), body: text.slice(match[0].length) };
 }
 
 /** SKILL.md under another name, for a skill that joins a room whose skills already use its own. */
