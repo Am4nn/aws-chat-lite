@@ -184,6 +184,16 @@ describe("MessageRow toolbar", () => {
       expect(screen.getByRole("button", { name }).className).toContain("[@media(pointer:coarse)]:size-8");
     }
   });
+
+  it("offers only Copy in an archived chat", () => {
+
+    row({ ...ctx, readOnly: true }, message);
+
+    expect(screen.getAllByRole("button", { name: /./ }).map((b) => b.getAttribute("aria-label")).filter(Boolean)).toEqual(["Copy text"]);
+
+    expect(screen.getByRole("button", { name: "Copy text" }).tabIndex).toBe(0);
+
+  });
 });
 
 describe("MessageRow Reply", () => {

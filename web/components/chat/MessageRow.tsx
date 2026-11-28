@@ -174,7 +174,7 @@ export const MessageRow = memo(function MessageRow({
             </div>
           </div>
         )}
-      {settled && !m.deleted && !ctx.readOnly && <Toolbar message={m} ctx={ctx} actions={actions} pinned={active} />}
+      {settled && !m.deleted && (!ctx.readOnly || m.text) && <Toolbar message={m} ctx={ctx} actions={actions} pinned={active} />}
     </motion.div>
   );
 });
@@ -323,15 +323,19 @@ function Toolbar({ message: m, ctx, actions, pinned }: { message: Message; ctx: 
           </motion.div>
         )}
       </AnimatePresence>
-      <ToolButton ref={smile} first label="Add reaction" onClick={() => setPicking((p) => !p)} pressed={picking}><SmilePlus aria-hidden="true" size={15} /></ToolButton>
-      <ToolButton label="Reply" onClick={() => (started ? actions.replyInThread(started.threadId) : actions.reply(m))}><Reply aria-hidden="true" size={15} /></ToolButton>
+      {!ctx.readOnly && (
+        <>
+          <ToolButton ref={smile} first label="Add reaction" onClick={() => setPicking((p) => !p)} pressed={picking}><SmilePlus aria-hidden="true" size={15} /></ToolButton>
+          <ToolButton label="Reply" onClick={() => (started ? actions.replyInThread(started.threadId) : actions.reply(m))}><Reply aria-hidden="true" size={15} /></ToolButton>
+        </>
+      )}
       {m.text && (
-        <ToolButton label={copied ? "Copied" : "Copy text"} onClick={() => copy(m.text)}>
+        <ToolButton first={ctx.readOnly} label={copied ? "Copied" : "Copy text"} onClick={() => copy(m.text)}>
           {copied ? <Check aria-hidden="true" size={14} className="text-lime" /> : <Copy aria-hidden="true" size={14} />}
         </ToolButton>
       )}
-      {canEdit(m, ctx.meId, now) && <ToolButton label="Edit" onClick={() => actions.edit(m)}><Pencil aria-hidden="true" size={14} /></ToolButton>}
-      {canDelete(m, ctx.meId, ctx.role, now) && (confirming
+      {!ctx.readOnly && canEdit(m, ctx.meId, now) && <ToolButton label="Edit" onClick={() => actions.edit(m)}><Pencil aria-hidden="true" size={14} /></ToolButton>}
+      {!ctx.readOnly && canDelete(m, ctx.meId, ctx.role, now) && (confirming
         ? (
           <button
             autoFocus
