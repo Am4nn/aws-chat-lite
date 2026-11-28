@@ -131,8 +131,10 @@ describe("images and pushes, on Floci", { timeout: 60_000 }, () => {
   it("an approval reaches the thread's people, not the rest of the room", async () => {
     const at = await room();
     const { thread, runId } = await startRun("go call:github_comment", at);
+    // The thread is named while the run waits, so its name is read once the push has gone.
+    const titles = (await pushedTo(at.aman.userId)).map((n) => n.title);
     const named = (await threadsRepo().threadById(at.roomId, thread.threadId))!.name;
-    expect((await pushedTo(at.aman.userId)).map((n) => n.title)).toEqual([`#${named} needs approval`]);
+    expect(titles).toEqual([`#${named} needs approval`]);
     await requestStop(at.aman, at.roomId, thread.threadId);
     await finished(runId);
     const toBea = await queryAll({
