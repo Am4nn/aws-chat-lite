@@ -20,6 +20,18 @@ describe("Home with no rooms", () => {
     expect(page).toContain("Ask someone for an invite link");
     expect(page).toMatch(/<button[^>]*>.*Sign out<\/button>/);
   });
+  it("offers someone without an invite an email to the admin asking for their own room", async () => {
+    const page = await html({ username: "kira", isCreator: false });
+    expect(page).toContain("or ask the admin for a room of your own");
+    const link = page.match(/<a[^>]*href="(mailto:[^"]*)"[^>]*>.*?Request a room<\/a>/);
+    expect(link).not.toBeNull();
+    const url = new URL(link![1].replaceAll("&amp;", "&"));
+    expect(url.pathname).toBe("admin@amanarya.com");
+    expect(url.searchParams.get("subject")).toBe("Room request from kira");
+  });
+  it("shows no room request to a creator", async () => {
+    expect(await html({ username: "aman", isCreator: true })).not.toContain("Request a room");
+  });
   it("lets a creator sign out beside the create form", async () => {
     const page = await html({ username: "aman", isCreator: true });
     expect(page).toContain("Create room");
