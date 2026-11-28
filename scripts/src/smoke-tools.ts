@@ -156,7 +156,6 @@ export async function toolChecks(stamp: number, owner: Person, guest: Person) {
   await B.emulateMediaFeatures([]);
   check(still.seen > 0 && still.moving === 0, `under reduced motion the card appears at once (${still.moving} of ${still.seen} frames in motion)`);
   const afterSkip = await ended(first.number);
-  // The stored answer, not the screen: the thread view links a "#1" in an answer to the room's thread #1.
   const answer = (await bff(A, `/bff/api/rooms/${roomId}/chats/${first.threadId}/messages`)).body.messages.at(-1)?.text as string | undefined;
   const skipped = !!answer?.endsWith(`(Skipped because no one approved in time: ${TITLE})`) && await runRowShows(A, "Skipped: no one approved in time");
   check(skipped && afterSkip.status === "done", `after 5 s with no answer the write is skipped, and the answer ends "(Skipped because no one approved in time: ${TITLE})"`);
