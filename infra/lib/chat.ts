@@ -18,11 +18,13 @@ export function addChat(stack: CoreStack) {
     enforceSSL: !isLocal, // Floci serves plain http.
     // A room file is uploaded to staging and copied into the room when its commit is accepted, so anything left in
     // staging was abandoned or refused; a generated image is staged the same way. Read-aloud audio is a cache: an
-    // answer played again after 30 days is synthesized (and paid for) again.
+    // answer played again after 30 days is synthesized (and paid for) again. A skill draft nobody approved in a month
+    // was abandoned.
     lifecycleRules: [
       { prefix: "staging/", expiration: Duration.days(1) },
       { prefix: "generated/", expiration: Duration.days(1) },
       { prefix: "speech/", expiration: Duration.days(30) },
+      { prefix: "skill-drafts/", expiration: Duration.days(30) },
     ],
     cors: [{ allowedMethods: [s3.HttpMethods.POST, s3.HttpMethods.GET], allowedOrigins: siteOrigins, allowedHeaders: ["*"] }],
     // No autoDeleteObjects, even locally: its custom-resource Lambda calls S3 on port 443, which Floci doesn't serve.
