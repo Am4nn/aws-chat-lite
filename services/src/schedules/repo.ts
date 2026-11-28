@@ -44,10 +44,10 @@ export function schedulesRepo() {
     },
   });
 
-  /** A people chat's counter names its room; a thread's also has `kind`. */
+  /** A people chat's counter names its room; a thread's also has `kind`, and an archived chat takes no new posts. */
   const chatCheck = (roomId: string, chatId: string): TransactItem => ({
     ConditionCheck: {
-      TableName, Key: counterKey(chatId), ConditionExpression: "roomId = :r AND attribute_not_exists(#kind)",
+      TableName, Key: counterKey(chatId), ConditionExpression: "roomId = :r AND attribute_not_exists(#kind) AND attribute_not_exists(archived)",
       ExpressionAttributeNames: { "#kind": "kind" }, ExpressionAttributeValues: { ":r": roomId },
     },
   });
@@ -152,7 +152,7 @@ export function schedulesRepo() {
         await insert(roomId, schedule, [chatCheck(roomId, chatId), ...(agentId === BUILT_IN.agentId ? [] : [agentCheck(roomId, agentId)])]);
       } catch (e) {
         if (failedAt(e, 0)) throw new ValidationError("A room has at most 5 schedules.");
-        if (failedAt(e, 1)) throw new NotFound("Chat not found.");
+        if (failedAt(e, 1)) throw new NotFound("Chat not found or archived.");
         if (failedAt(e, 2)) throw new NotFound("No such agent.");
         throw e;
       }
@@ -184,7 +184,7 @@ export function schedulesRepo() {
           ]);
         } catch (e) {
           if (failedAt(e, 0)) throw new NotFound("No such schedule.");
-          if (failedAt(e, 1)) throw new NotFound("Chat not found.");
+          if (failedAt(e, 1)) throw new NotFound("Chat not found or archived.");
           throw e;
         }
         await roomChanged("schedules.changed", roomId);

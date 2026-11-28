@@ -50,12 +50,23 @@ describe("schedules repo on Floci", () => {
   it("refuses a bad title, an unknown chat, or a missing or deleted agent; the built-in agent is fine", async () => {
     const { member, roomId, input } = await room();
     await expect(repo.create(member, roomId, { ...input, title: "x".repeat(41) })).rejects.toThrow(new ValidationError("Schedule titles are 1 to 40 characters."));
-    await expect(repo.create(member, roomId, { ...input, chatId: randomUUID() })).rejects.toThrow(new NotFound("Chat not found."));
+    await expect(repo.create(member, roomId, { ...input, chatId: randomUUID() })).rejects.toThrow(new NotFound("Chat not found or archived."));
     await expect(repo.create(member, roomId, { ...input, agentId: "nobody" })).rejects.toThrow(new NotFound("No such agent."));
     await docClient().send(new PutCommand({ TableName: tableName(), Item: { pk: roomKey(roomId), sk: "AGENT#gone", agentId: "gone", deleted: true } }));
     await expect(repo.create(member, roomId, { ...input, agentId: "gone" })).rejects.toThrow(new NotFound("No such agent."));
     expect((await meta(roomId)).scheduleCount ?? 0).toBe(0);
     await expect(repo.create(member, roomId, { ...input, agentId: "agent" })).resolves.toMatchObject({ agentId: "agent" });
+  });
+
+  it("refuses an archived chat, on create and on a move, and takes no slot", async () => {
+    const { owner, member, roomId, input } = await room();
+    const rooms = roomsRepo();
+    const { chatId: old } = await rooms.createChat(roomId, owner.userId, "old-news");
+    await rooms.setChatArchived(roomId, owner.userId, old, true);
+    await expect(repo.create(member, roomId, { ...input, chatId: old })).rejects.toThrow(new NotFound("Chat not found or archived."));
+    expect((await meta(roomId)).scheduleCount ?? 0).toBe(0);
+    const { scheduleId } = await repo.create(member, roomId, input);
+    await expect(repo.update(member, roomId, scheduleId, { chatId: old })).rejects.toThrow(new NotFound("Chat not found or archived."));
   });
 
   it("two creates at 4 schedules: one wins, the other hits the cap", async () => {
