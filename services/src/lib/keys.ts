@@ -30,3 +30,23 @@ export const agentNameCountKey = (name: string) => ({ pk: `AGENTNAME#${name}`, s
 export const usernameKey = (username: string) => ({ pk: `USERNAME#${username.toLowerCase()}`, sk: "META" });
 
 export const runKey = (runId: string) => ({ pk: `RUN#${runId}`, sk: "META" });
+
+/** A skill's own item: its name, scope, description and latest version. */
+export const skillMetaKey = (skillId: string) => ({ pk: `SKILL#${skillId}`, sk: "META" });
+
+/** One immutable version of a skill, padded so versions sort in order. */
+export const skillVersionKey = (skillId: string, version: number) => ({ pk: `SKILL#${skillId}`, sk: `VER#${String(version).padStart(6, "0")}` });
+
+/** A room's skill by its name, unique in the room: its own skill, or an install of a global one. */
+export const roomSkillKey = (roomId: string, name: string) => ({ pk: roomKey(roomId), sk: `SKILL#${name}` });
+
+/** The global library's name index, which keeps global names unique. */
+export const globalSkillNameKey = (name: string) => ({ pk: `GLOBALSKILL#${name}`, sk: "META" });
+
+/** The global library's catalog: one small partition, so browsing it is one Query. */
+export const GLOBAL_SKILLS = "GLOBALSKILLS";
+export const catalogKey = (name: string) => ({ pk: GLOBAL_SKILLS, sk: `SKILL#${name}` });
+
+/** The admins' queue of requests to share a room skill to the library, oldest first. */
+export const PUBLISH_REQUESTS = "PUBLISHREQ";
+export const publishRequestKey = (createdAt: string, requestId: string) => ({ pk: PUBLISH_REQUESTS, sk: `${createdAt}#${requestId}` });
