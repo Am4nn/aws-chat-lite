@@ -27,9 +27,13 @@ function* measured(rows: Iterable<HTMLElement>) {
 const firstVisibleRow = (scroller: HTMLElement) =>
   pickAnchor(measured(scroller.querySelectorAll<HTMLElement>("[data-key]")), scroller.getBoundingClientRect().top);
 
+/**
+ * `firstUnread`: the first seq I hadn't read when the chat opened, which the New line marks until I leave. `pinned`:
+ * scrolled to the newest message, so the jump pill isn't needed.
+ */
 type Props = {
-  rows: Row[]; ctx: RowContext; actions: RowActions; fresh: Set<string>; editingKey?: string;
-  hasOlder: boolean; hasNewer: boolean; loadingOlder: boolean; olderFailed: boolean; jump: Jump | null; unseen: number;
+  rows: Row[]; ctx: RowContext; actions: RowActions; fresh: Set<string>; editingKey?: string; firstUnread?: number;
+  hasOlder: boolean; hasNewer: boolean; loadingOlder: boolean; olderFailed: boolean; jump: Jump | null; unseen: number; pinned: boolean;
   intro: ReactNode;
   onLoadOlder: () => void; onLoadNewer: () => void; onPinnedChange: (pinned: boolean) => void; onShowLatest: () => void;
 };
@@ -104,7 +108,10 @@ export function MessageList(p: Props) {
   }
 
   const newDay = p.rows.map((row, i) => i === 0 || dayKey(p.rows[i - 1].message.createdAt, p.ctx.timeZone) !== dayKey(row.message.createdAt, p.ctx.timeZone));
-  const groupStart = p.rows.map((row, i) => newDay[i] || startsGroup(p.rows[i - 1]?.message, row.message));
+  const { firstUnread } = p;
+  const firstUnreadKey = firstUnread === undefined ? undefined : p.rows.find((row) => !row.status && row.message.seq >= firstUnread)?.key;
+  // The New line breaks a run of messages like a new day does, so the first unread one shows who wrote it.
+  const groupStart = p.rows.map((row, i) => newDay[i] || row.key === firstUnreadKey || startsGroup(p.rows[i - 1]?.message, row.message));
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -128,6 +135,7 @@ export function MessageList(p: Props) {
             return (
               <Fragment key={row.key}>
                 {newDay[i] && <DayDivider label={dayLabel(m.createdAt, now, p.ctx.timeZone)} />}
+                {row.key === firstUnreadKey && <NewDivider />}
                 <MessageRow
                   rowKey={row.key}
                   message={m}
@@ -147,7 +155,18 @@ export function MessageList(p: Props) {
           })}
         </div>
       </div>
-      <JumpPill show={p.unseen > 0} onClick={p.onShowLatest}>{p.unseen} new {p.unseen === 1 ? "message" : "messages"}</JumpPill>
+      <JumpPill show={!p.pinned || p.hasNewer} onClick={p.onShowLatest}>
+        {p.unseen > 0 ? `${p.unseen} new ${p.unseen === 1 ? "message" : "messages"}` : "Latest"}
+      </JumpPill>
+    </div>
+  );
+}
+
+function NewDivider() {
+  return (
+    <div role="separator" aria-label="New messages" className="mb-1 mt-3 flex items-center gap-3 px-3 text-[11.5px] font-semibold text-amber">
+      <span className="h-px flex-1 bg-amber-line" />
+      New
     </div>
   );
 }

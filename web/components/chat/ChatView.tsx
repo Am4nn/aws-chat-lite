@@ -26,13 +26,16 @@ import { useMarkRead } from "./useMarkRead";
 import { useOutbox } from "./useOutbox";
 import { useUploads } from "./useUploads";
 
-/** `archived`: the room is; `chatArchived`: only this chat is. Either makes the chat read-only. */
+/**
+ * `archived`: the room is; `chatArchived`: only this chat is. Either makes the chat read-only. `firstUnread`: the first
+ * message I hadn't read, if any.
+ */
 type Props = {
   roomId: string; chatId: string; chatName: string; roomName: string; me: Me; role: Role; members: Member[];
-  archived: boolean; chatArchived: boolean; initial: Message[]; serverTimeZone: string;
+  archived: boolean; chatArchived: boolean; initial: Message[]; serverTimeZone: string; firstUnread?: number;
 };
 
-export function ChatView({ roomId, chatId, chatName, roomName, me, role, members, archived, chatArchived, initial, serverTimeZone }: Props) {
+export function ChatView({ roomId, chatId, chatName, roomName, me, role, members, archived, chatArchived, initial, serverTimeZone, firstUnread }: Props) {
   const readOnly = archived || chatArchived;
   const live = useLive();
   const toast = useToast();
@@ -50,6 +53,8 @@ export function ChatView({ roomId, chatId, chatName, roomName, me, role, members
   const threadsNow = useRef(byId);
   useEffect(() => { threadsNow.current = byId; }, [byId]);
   const [dragging, setDragging] = useState(false);
+  // Kept from the first render: reading the chat moves the server's marker, and a refreshed page would move the line.
+  const [unreadLine] = useState(firstUnread);
 
   // `?m=<seq>` (a search result) jumps to that message. It is dropped from the address afterwards, so clicking the
   // same result again is a real change that jumps again, and a reload opens at the newest messages.
@@ -150,7 +155,7 @@ export function ChatView({ roomId, chatId, chatName, roomName, me, role, members
         rows={rows} ctx={ctx} actions={actions} fresh={chat.fresh}
         editingKey={mode?.kind === "edit" ? keyOf(mode.message) : undefined}
         hasOlder={chat.hasOlder} hasNewer={hasNewer} loadingOlder={chat.loadingOlder} olderFailed={chat.olderFailed}
-        jump={chat.jump} unseen={chat.unseen}
+        jump={chat.jump} unseen={chat.unseen} pinned={chat.pinned} firstUnread={unreadLine}
         onLoadOlder={chat.loadOlder} onLoadNewer={chat.loadNewer} onPinnedChange={chat.onPinnedChange} onShowLatest={showLatest}
         intro={<ChatIntro chatName={chatName} roomName={roomName} />}
       />
