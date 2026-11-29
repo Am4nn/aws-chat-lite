@@ -84,6 +84,20 @@ const ROUTES: [method: string, pattern: string][] = [
   ["GET", "/rooms/:x/skills/drafts/:x/file"],
   ["POST", "/rooms/:x/skills/drafts/:x/approve"],
   ["DELETE", "/rooms/:x/skills/drafts/:x"],
+  ["POST", "/rooms/:x/skills/install"],
+  ["POST", "/rooms/:x/skills/imports"],
+  ["POST", "/rooms/:x/skills/:x/update"],
+  ["GET", "/rooms/:x/skills/:x/diff"],
+  ["POST", "/rooms/:x/skills/:x/publish"],
+  ["GET", "/skills/library"],
+  ["GET", "/skills/library/:x"],
+  ["GET", "/skills/library/:x/file"],
+  ["POST", "/skills/library/:x/deprecate"],
+  ["GET", "/skills/requests"],
+  ["GET", "/skills/requests/:x/diff"],
+  ["GET", "/skills/requests/:x/file"],
+  ["POST", "/skills/requests/:x/approve"],
+  ["POST", "/skills/requests/:x/reject"],
 ];
 
 const SEGMENT = /^[A-Za-z0-9_-]+$/;

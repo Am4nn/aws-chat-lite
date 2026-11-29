@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronLeft, Globe, Pencil, Trash2 } from "lucide-react";
 import { bff, errorText } from "@/lib/client/bff";
 import { isText, skillHref, skillsApi, skillsHref } from "@/lib/client/skills";
@@ -12,19 +13,23 @@ import { useToast } from "@/components/overlays/Toast";
 import { useNavigate } from "@/components/shell/NavPending";
 import { buttonClass } from "@/components/ui/Button";
 import { Hint } from "@/components/ui/Hint";
+import { ShareToLibraryButton } from "./library/ShareToLibraryButton";
+import { UpdateBanner } from "./library/UpdateBanner";
 import { SkillFiles } from "./SkillFiles";
 import { SkillNeeds, SkillUsedBy } from "./SkillUsedBy";
 import { SkillVersions } from "./SkillVersions";
 
 /**
  * One skill's page: its files at the version in use (or the one being looked at), what it needs, which agents use it,
- * and its versions. Owners and admins edit a room's own skill, switch agents, go back a version and delete it.
+ * and its versions. Owners and admins edit a room's own skill, share it to the library, switch agents, go back a
+ * version and delete it; an installed library skill offers its newer versions instead.
  */
 export function SkillView({ roomId, detail, viewing, agents, members, canManage }: {
   roomId: string; detail: SkillDetail; viewing?: number; agents: Agent[]; members: Member[]; canManage: boolean;
 }) {
   const toast = useToast();
   const navigate = useNavigate();
+  const router = useRouter();
   const [deleting, setDeleting] = useState(false);
   const { skill, files } = detail;
   const shown = viewing ?? skill.pinned;
@@ -62,6 +67,7 @@ export function SkillView({ roomId, detail, viewing, agents, members, canManage 
           </div>
           {canManage && own && (
             <span className="flex items-center gap-1">
+              <ShareToLibraryButton roomId={roomId} name={skill.name} />
               {editable
                 ? <Link href={`${skillHref(roomId, skill.name)}/edit`} className={buttonClass()}><Pencil aria-hidden="true" size={14} />Edit</Link>
                 : <Hint text="It holds files that aren't text, so it can't be edited here." />}
@@ -76,6 +82,7 @@ export function SkillView({ roomId, detail, viewing, agents, members, canManage 
         </div>
       </div>
 
+      {canManage && <UpdateBanner roomId={roomId} skill={skill} onUpdated={() => router.refresh()} />}
       <SkillFiles key={shown} files={files} fileUrl={(path) => `${api}/file?path=${encodeURIComponent(path)}&version=${shown}`} />
       <SkillNeeds skill={skill} />
       <SkillUsedBy roomId={roomId} skill={skill} agents={agents} canManage={canManage} />

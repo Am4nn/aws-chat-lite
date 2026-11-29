@@ -83,6 +83,20 @@ describe("matchForward (/bff/api/* → HTTP API allowlist)", () => {
     ["GET", ["rooms", "r", "skills", "drafts", "d1", "file"], "/rooms/r/skills/drafts/d1/file"],
     ["POST", ["rooms", "r", "skills", "drafts", "d1", "approve"], "/rooms/r/skills/drafts/d1/approve"],
     ["DELETE", ["rooms", "r", "skills", "drafts", "d1"], "/rooms/r/skills/drafts/d1"],
+    ["GET", ["skills", "library"], "/skills/library"],
+    ["GET", ["skills", "library", "pr-review"], "/skills/library/pr-review"],
+    ["GET", ["skills", "library", "pr-review", "file"], "/skills/library/pr-review/file"],
+    ["POST", ["skills", "library", "pr-review", "deprecate"], "/skills/library/pr-review/deprecate"],
+    ["POST", ["rooms", "r", "skills", "install"], "/rooms/r/skills/install"],
+    ["POST", ["rooms", "r", "skills", "pr-review", "update"], "/rooms/r/skills/pr-review/update"],
+    ["GET", ["rooms", "r", "skills", "pr-review", "diff"], "/rooms/r/skills/pr-review/diff"],
+    ["POST", ["rooms", "r", "skills", "pr-review", "publish"], "/rooms/r/skills/pr-review/publish"],
+    ["POST", ["rooms", "r", "skills", "imports"], "/rooms/r/skills/imports"],
+    ["GET", ["skills", "requests"], "/skills/requests"],
+    ["GET", ["skills", "requests", "q1", "diff"], "/skills/requests/q1/diff"],
+    ["GET", ["skills", "requests", "q1", "file"], "/skills/requests/q1/file"],
+    ["POST", ["skills", "requests", "q1", "approve"], "/skills/requests/q1/approve"],
+    ["POST", ["skills", "requests", "q1", "reject"], "/skills/requests/q1/reject"],
   ])("%s %j → %s", (method, segs, path) => {
     expect(matchForward(method, segs)).toBe(path);
   });

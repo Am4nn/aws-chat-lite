@@ -11,6 +11,11 @@ vi.mock("@/lib/client/bff", async (original) => ({ ...await original<object>(), 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: fake.refresh }) }));
 vi.mock("@/components/shell/NavPending", () => ({ useNavigate: () => fake.navigate }));
 vi.mock("@/components/overlays/Toast", () => ({ useToast: () => fake.toast }));
+vi.mock("./library/UpdateBanner", () => ({
+  UpdateBanner: ({ skill, onUpdated }: { skill: { name: string }; onUpdated: (v: number) => void }) =>
+    <button onClick={() => onUpdated(4)}>Update {skill.name}</button>,
+}));
+vi.mock("./library/ShareToLibraryButton", () => ({ ShareToLibraryButton: ({ name }: { name: string }) => <button>Share {name}</button> }));
 
 const AGENTS = [roomAgent("agent", { builtIn: true }), roomAgent("scout"), roomAgent("critic", { tools: ["sandbox", "github"] })];
 const MEMBERS = [{ userId: "u1", username: "aman" }, { userId: "u2", username: "bea" }] as Member[];
@@ -120,5 +125,25 @@ describe("SkillView", () => {
     show({ detail: { ...detail(), files: [skillFile("SKILL.md"), skillFile("logo.png", "image/png")] } });
     expect(screen.queryByRole("link", { name: "Edit" })).toBeNull();
     expect(screen.getByRole("button", { name: "It holds files that aren't text, so it can't be edited here." })).toBeTruthy();
+  });
+
+  it("offers owners and admins to share the room's own skill to the library", () => {
+    show();
+    expect(screen.getByRole("button", { name: "Share pr-review" })).toBeTruthy();
+    cleanup();
+    show({ canManage: false });
+    expect(screen.queryByRole("button", { name: "Share pr-review" })).toBeNull();
+    cleanup();
+    show({ detail: detail({ source: "global" }) });
+    expect(screen.queryByRole("button", { name: "Share pr-review" })).toBeNull();
+  });
+
+  it("an installed library skill offers its newer version to owners and admins, and refreshes once updated", () => {
+    show({ detail: detail({ source: "global", pinned: 3, latest: 4 }) });
+    fireEvent.click(screen.getByRole("button", { name: "Update pr-review" }));
+    expect(fake.refresh).toHaveBeenCalled();
+    cleanup();
+    show({ detail: detail({ source: "global", pinned: 3, latest: 4 }), canManage: false });
+    expect(screen.queryByRole("button", { name: "Update pr-review" })).toBeNull();
   });
 });
