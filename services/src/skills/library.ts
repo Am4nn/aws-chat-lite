@@ -82,6 +82,13 @@ export function libraryRepo() {
       return { skill, version: picked, files: await skillsRepo().versionFiles(skill.skillId, picked) };
     },
 
+    async file(name: string, version: unknown, path: string): Promise<string> {
+      const skill = await row(name);
+      const text = await skillsRepo().readFile(skill.skillId, pickVersion(version, skill.latest), path);
+      if (text === null) throw new NotFound("No such file in that version.");
+      return text;
+    },
+
     /** The library skill a room skill was shared as before, if any. The catalog is one small partition. */
     async sharedFrom(roomSkillId: string): Promise<LibrarySkill | undefined> {
       const found = (await rows()).find((r) => r.from?.skillId === roomSkillId);

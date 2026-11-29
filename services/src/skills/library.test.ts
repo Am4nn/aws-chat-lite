@@ -5,7 +5,8 @@ import { Conflict, NotFound, ValidationError } from "../lib/errors.js";
 import { checkSkillName, libraryRepo, pickVersion } from "./library.js";
 
 const versionFiles = vi.fn(async (_skillId: string, _version: number) => [{ path: "SKILL.md", size: 10, type: "text/markdown", sha256: "x" }]);
-vi.mock("./repo.js", () => ({ skillsRepo: () => ({ versionFiles, readFile: async () => "text" }) }));
+const readFile = vi.fn(async (..._args: unknown[]): Promise<string | null> => "text");
+vi.mock("./repo.js", () => ({ skillsRepo: () => ({ versionFiles, readFile }) }));
 
 Object.assign(process.env, { TABLE_NAME: "t", AWS_REGION: "us-east-1" });
 
@@ -61,6 +62,13 @@ describe("library catalog", () => {
     await libraryRepo().files("pr-review", undefined);
     expect(versionFiles).toHaveBeenLastCalledWith("g1", 2);
     await expect(libraryRepo().files("pr-review", "3")).rejects.toThrow(ValidationError);
+  });
+
+  it("reads one file of a version; a missing one is a 404", async () => {
+    fakeTable();
+    expect(await libraryRepo().file("pr-review", "2", "SKILL.md")).toBe("text");
+    readFile.mockResolvedValueOnce(null);
+    await expect(libraryRepo().file("pr-review", undefined, "nope.md")).rejects.toThrow(NotFound);
   });
 
   it("finds the library skill a room skill was shared as", async () => {
