@@ -6,7 +6,7 @@ import { bff, errorText } from "@/lib/client/bff";
 import { useToast } from "@/components/overlays/Toast";
 import { Button } from "@/components/ui/Button";
 
-/** Sends a room skill's current version to the global library, where an app admin approves or rejects it. */
+/** Sends the version of a room skill the room uses (after a rollback, not the newest) to the global library, where an app admin approves or rejects it. */
 export function ShareToLibraryButton({ roomId, name }: { roomId: string; name: string }) {
   const toast = useToast();
   const [state, setState] = useState<"idle" | "busy" | "sent">("idle");

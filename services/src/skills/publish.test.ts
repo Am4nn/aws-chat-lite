@@ -1,16 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CopyObjectCommand } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { docClient } from "../lib/db.js";
 import { Conflict, Forbidden, NotFound, ValidationError } from "../lib/errors.js";
 import { objects } from "../lib/s3.js";
-import type { RoomSkill } from "./model.js";
+import { skillFile, type RoomSkill } from "./model.js";
 import { publishRepo } from "./publish.js";
 
+const SKILL_MD = "---\nname: pr-review\ndescription: Review a PR.\n---\nRead the diff.";
 const own: RoomSkill = { name: "pr-review", skillId: "s1", source: "room", pinned: 2, latest: 2, description: "Review a PR.", requires: ["github"], agents: [] };
 const repo = {
   get: vi.fn(async (_roomId: string, _name: string): Promise<RoomSkill | null> => own),
-  readFile: vi.fn(async () => "text"),
+  readFile: vi.fn(async () => SKILL_MD),
   version: vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown> | null> => ({ files })),
 };
 vi.mock("./repo.js", async (real) => ({ ...await real<object>(), skillsRepo: () => repo }));
@@ -53,6 +54,16 @@ const transactions = (send: ReturnType<typeof fakeTable>) =>
   send.mock.calls.map(([c]) => c).filter((c) => c instanceof TransactWriteCommand).map((c: any) => c.input.TransactItems);
 
 describe("publish requests", () => {
+  it("shares the version the room uses, not a newer one it rolled back from", async () => {
+    const send = fakeTable();
+    repo.get.mockResolvedValueOnce({ ...own, pinned: 1, latest: 3 });
+    await publishRepo().request(ann, "r", "pr-review");
+    expect(repo.version).toHaveBeenCalledWith("s1", 1);
+    const [[put, audit]] = transactions(send);
+    expect(put.Put.Item).toMatchObject({ version: 1 });
+    expect(audit.Put.Item.detail).toBe("asked to share pr-review v1 to the library");
+  });
+
   it("an owner asks to share the room skill's latest version; the request keeps its files, logged in the room", async () => {
     const send = fakeTable();
     const requestId = await publishRepo().request(ann, "r", "pr-review");
@@ -106,12 +117,16 @@ describe("admin decisions", () => {
     const skill = await publishRepo().approve(boss, "q1", "pr-check");
     expect(skill).toEqual({ name: "pr-check", latest: 1 });
     const [input, , also] = library.create.mock.calls[0]!;
-    expect(input).toMatchObject({ name: "pr-check", createdBy: "ann", approvedBy: "boss", from: { roomId: "r", skillId: "s1" }, files });
-    expect(copy.mock.calls.map(([c]: any) => c.input)).toEqual([
-      expect.objectContaining({ CopySource: "files/skills/s1/v2/SKILL.md", Key: "skills/g-new/v1/SKILL.md" }),
-      expect.objectContaining({ CopySource: "files/skills/s1/v2/docs/a%20b.md", Key: "skills/g-new/v1/docs/a b.md" }),
-    ]);
-    expect(copy.mock.calls[0]![0]).toBeInstanceOf(CopyObjectCommand);
+    const renamed = SKILL_MD.replace("name: pr-review", "name: pr-check");
+    expect(input).toMatchObject({
+      name: "pr-check", createdBy: "ann", approvedBy: "boss", from: { roomId: "r", skillId: "s1" }, files: [skillFile("SKILL.md", renamed), files[1]],
+    });
+    const [put, copied] = copy.mock.calls.map(([c]: any) => c);
+    expect(put).toBeInstanceOf(PutObjectCommand);
+    expect(put.input).toMatchObject({ Key: "skills/g-new/v1/SKILL.md", ContentType: "text/markdown" });
+    expect(Buffer.from(put.input.Body).toString()).toBe(renamed);
+    expect(copied).toBeInstanceOf(CopyObjectCommand);
+    expect(copied.input).toMatchObject({ CopySource: "files/skills/s1/v2/docs/a%20b.md", Key: "skills/g-new/v1/docs/a b.md" });
     expect(also[0].Update).toMatchObject({ ConditionExpression: "#status = :pending", ExpressionAttributeValues: expect.objectContaining({ ":status": "approved" }) });
     expect(also[1].Put.Item).toMatchObject({ pk: "ROOM#r", actor: "boss", detail: "approved sharing pr-review v2 to the library as pr-check" });
     expect(transactions(send)).toEqual([]);
@@ -122,6 +137,16 @@ describe("admin decisions", () => {
     library.sharedFrom.mockResolvedValueOnce({ name: "reviewer", skillId: "g1", latest: 3 });
     expect(await publishRepo().approve(boss, "q1")).toEqual({ name: "reviewer", latest: 4 });
     expect(library.addVersion.mock.calls[0]![0]).toBe("reviewer");
+    expect(library.addVersion.mock.calls[0]![1].files[0]).toEqual(skillFile("SKILL.md", SKILL_MD.replace("name: pr-review", "name: reviewer")));
+  });
+
+  it("copies every file as it is when the library name is the room's", async () => {
+    fakeTable();
+    const copy = vi.spyOn(objects(), "send").mockResolvedValue({} as never);
+    await publishRepo().approve(boss, "q1");
+    expect(copy.mock.calls.every(([c]) => c instanceof CopyObjectCommand)).toBe(true);
+    expect(library.create.mock.calls[0]![0].files).toEqual(files);
+    expect(repo.readFile).not.toHaveBeenCalled();
   });
 
   it("a decided request can't be decided again", async () => {
