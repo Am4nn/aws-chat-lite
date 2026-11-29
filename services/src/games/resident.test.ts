@@ -26,9 +26,25 @@ describe("residentRequest", () => {
   });
 
   it("leaves out the culprit, the proof and what others know", () => {
-    expect(req.system).not.toContain("proofSets");
-    expect(req.system).not.toContain("d-pell-lied");
     for (const fact of resident("pell").knows) expect(req.system).not.toContain(fact);
+    for (const link of c.links.filter((l) => c.proofSets.flat().includes(l.id))) expect(req.system).not.toContain(link.text);
+  });
+
+  it("shows only the clues the player has found", () => {
+    const clue = (id: string) => c.clues.find((k) => k.id === id)!;
+    const before = residentRequest(c, newPlay(c), { to: "mara" }).system;
+    const after = residentRequest(c, { ...newPlay(c), found: ["phone"] }, { to: "mara" }).system;
+    expect(before).not.toContain(clue("phone").body);
+    expect(after).toContain(clue("phone").title);
+    expect(after).toContain(clue("phone").body);
+    expect(after).not.toContain(clue("ledger").body);
+  });
+
+  it("marks a broken claim as shown false", () => {
+    const claim = resident("theo").claims.find((k) => k.id === "theo-bed")!;
+    expect(residentRequest(c, newPlay(c), { to: "theo" }).system).not.toContain(claim.text);
+    const system = residentRequest(c, { ...newPlay(c), broken: ["theo-bed"] }, { to: "theo" }).system;
+    expect(system).toContain(`"${claim.text}" (shown to be false)`);
   });
 
   it("gives Pell his own guilt", () => {

@@ -45,6 +45,16 @@ export function residentRequest(c: CaseFile, s: PlayState, speak: NonNullable<Ef
   return { model: MODEL, system, messages, tools: [], maxTokens: MAX_REPLY_TOKENS, cache: true };
 }
 
+/** What the constable has put on the table so far, which every resident can see. Built from found clues and broken claims only. */
+function establishedFacts(c: CaseFile, s: PlayState): string[] {
+  const clues = c.clues.filter((k) => s.found.includes(k.id)).map((k) => `- ${k.title}: ${k.body}`);
+  const broken = c.residents.flatMap((r) => r.claims).filter((k) => s.broken.includes(k.id)).map((k) => `- "${k.text}" (shown to be false)`);
+  const lines = [...clues, ...broken];
+  return lines.length ? [`What the constable has established:
+${lines.join("
+")}`] : [];
+}
+
 /** True when the reply names something the player hasn't yet found the clue for. */
 export function leaks(c: CaseFile, s: PlayState, reply: string): boolean {
   const text = reply.toLowerCase();
