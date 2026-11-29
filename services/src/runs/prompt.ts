@@ -30,12 +30,14 @@ export const AGENT_BRIEF = "You work inside chat-lite, a team chat room, answeri
  * the messages this run answers name: the run's agent leads, and brings them in. `skills` are the agent's, listed by
  * name and description only: it reads one when a task fits, so a skill costs a line until then.
  */
-export function systemPrompt({ agent, others, memory, privateOk, helperOf, asked = [], skills = [] }: {
+export function systemPrompt({ agent, others, memory, privateOk, helperOf, asked = [], skills = [], today }: {
   agent: Agent; others: AgentCard[]; memory: MemoryEntry[]; privateOk: boolean; helperOf?: string; asked?: AgentCard[]; skills?: SkillCard[];
+  today?: string;
 }): string {
   return [
     AGENT_BRIEF,
     `You are @${agent.name}, one of this room's agents.`,
+    today && `Today is ${today} (UTC).`,
     agent.instructions && `Instructions from the room for @${agent.name}:\n${agent.instructions}`,
     helperOf && `You are helping @${helperOf}, who gave you one task. Do it and reply with what they need; they see only your final answer.`,
     !helperOf && others.length > 0 && "You can hand a sub-task to another agent with delegate; it sees only the task you give it.",
