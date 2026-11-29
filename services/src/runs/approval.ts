@@ -21,7 +21,9 @@ import { asksFirst, mayRun, runGate } from "./tools.js";
  * replay of the run sees the same values.
  */
 
-type Gate = { asks: false } | { asks: true; timeoutSec: number; title: string; input: Record<string, unknown> };
+/** `managersOnly`: only the room's owner and admins may decide it. */
+type Asking = { timeoutSec: number; title: string; input: Record<string, unknown>; managersOnly?: true };
+type Gate = { asks: false } | ({ asks: true } & Asking);
 
 /**
  * Whether a call waits for a member's approval, as `asksFirst` rules under the room's mode. Only a call the run may
@@ -44,7 +46,10 @@ export async function gateOf(run: RoutedRun, call: ToolCall, taint: TaintSource[
   if ("check" in tool && await tool.check?.(call.input, env)) return { asks: false };
   const input = tool.kind === "github" ? { ...call.input, repo: repoOf(call.input, github ?? undefined) }
     : "pinned" in tool && tool.pinned ? await tool.pinned(call.input, env) : call.input;
-  return { asks: true, timeoutSec: approvalTimeoutSec, title: tool.ask?.(input, env) ?? `Run ${call.name}?`, input };
+  return {
+    asks: true, timeoutSec: approvalTimeoutSec, title: tool.ask?.(input, env) ?? `Run ${call.name}?`, input,
+    ...("managersApprove" in tool && tool.managersApprove && { managersOnly: true }),
+  };
 }
 
 /**
@@ -56,13 +61,14 @@ export async function gateOf(run: RoutedRun, call: ToolCall, taint: TaintSource[
  * cancels and wakes its own wait.
  */
 export async function requestApproval(
-  run: RoutedRun, call: ToolCall, step: number, gate: { timeoutSec: number; title: string; input: Record<string, unknown> }, callbackId: string,
+  run: RoutedRun, call: ToolCall, step: number, gate: Asking, callbackId: string,
 ): Promise<void> {
   const runs = runsRepo();
   const approvals = approvalsRepo();
   const asked = { ...call, input: gate.input };
   const item = await approvals.open({
     runId: run.runId, roomId: run.roomId, threadId: run.threadId, step, call: asked, title: gate.title, callbackId,
+    ...(gate.managersOnly && { managersOnly: true }),
     expiresAt: new Date(Date.now() + gate.timeoutSec * 1000).toISOString(),
   });
   if (item.status !== "pending") return wakeRun(callbackId);
