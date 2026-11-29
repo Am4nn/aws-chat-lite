@@ -32,7 +32,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         <h1 className="font-display text-2xl font-bold">Hi {me.username}</h1>
         {rooms.length > 0 && <RoomList rooms={rooms} />}
         {canCreate && <CreateRoom />}
-        {rooms.length === 0 && !me.isCreator && (
+        {rooms.length === 0 && !canCreate && (
           <div>
             <p className="mb-4 text-sm text-text-2">Ask someone for an invite link to join their room, or ask the admin for a room of your own.</p>
             <a href={roomRequest(me.username)} className={buttonClass()}>

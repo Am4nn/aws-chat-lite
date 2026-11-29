@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Me, RoomSummary } from "@/lib/types";
 
 const me = vi.hoisted(() => ({ current: {} as Partial<Me> }));
@@ -43,9 +43,10 @@ describe("Home with no rooms", () => {
   });
 });
 
+beforeEach(() => redirect.mockClear());
+
 describe("Home with rooms", () => {
   it("shows rooms, not a redirect", async () => {
-    redirect.mockClear();
     const page = await html({ username: "aman" }, [room("r1", "Studio", 2), room("r2", "Garage")]);
     expect(page).toMatch(/href="\/r\/r1"[^>]*>.*Studio/);
     expect(page).toMatch(/href="\/r\/r2"[^>]*>.*Garage/);
@@ -59,9 +60,17 @@ describe("Home with rooms", () => {
   it("creators see Create room with rooms", async () => {
     expect(await html({ username: "aman", isCreator: true }, [room("r1", "Studio")])).toContain("Create room");
   });
-  it("sign-in results still reach a room", async () => {
-    await html({ username: "aman" }, [room("r1", "Studio")], { mcpError: "denied" });
-    expect(redirect).toHaveBeenCalledWith("/r/r1?mcpError=denied");
+  it.each(["mcpError", "githubError"])("sign-in results still reach a room (%s)", async (key) => {
+    await html({ username: "aman" }, [room("r1", "Studio")], { [key]: "denied" });
+    expect(redirect).toHaveBeenCalledWith(`/r/r1?${key}=denied`);
+  });
+});
+
+describe("Home for an admin who is not a creator", () => {
+  it("offers Create room, not a room request", async () => {
+    const page = await html({ username: "aman", isCreator: false, isAdmin: true });
+    expect(page).toContain("Create room");
+    expect(page).not.toContain("Request a room");
   });
 });
 
