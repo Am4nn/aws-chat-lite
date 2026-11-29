@@ -40,9 +40,12 @@ describe("skills API", () => {
     expect(props.Timeout).toBe(25);
   });
 
-  it("no other function writes skills or drafts, or reads drafts or zipped uploads", () => {
+  it("no other function writes skills or drafts, or reads drafts or zipped uploads, but the run's for an agent's approved draft", () => {
     const others = Object.values(template().findResources("AWS::Lambda::Function"))
-      .map((f: any) => f.Properties.FunctionName).filter((n: string) => n?.startsWith("cl-local-") && n !== "cl-local-skills");
+      .map((f: any) => f.Properties.FunctionName).filter((n: string) => n?.startsWith("cl-local-") && !["cl-local-skills", "cl-local-run"].includes(n));
+    expect(Object.entries(s3Rights("cl-local-run")).filter(([pattern]) => /skill/.test(pattern))).toEqual([
+      ["/skills/*", ["s3:GetObject", "s3:PutObject"]], ["/skill-drafts/*", ["s3:GetObject", "s3:PutObject"]],
+    ]);
     for (const name of others) {
       const rights = Object.entries(s3Rights(name)).filter(([pattern]) => /skill/.test(pattern));
       expect(rights.filter(([pattern, actions]) => pattern !== "/skills/*" || actions.some((a) => a !== "s3:GetObject")), name).toEqual([]);
