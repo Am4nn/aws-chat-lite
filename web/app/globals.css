@@ -84,6 +84,29 @@
   }
 }
 
+/*
+ * A slim, quiet scrollbar for lists that scroll inside the layout: a rounded thumb on no track, clearer under the
+ * pointer. The gutter is kept even when nothing overflows, so rows never shift when a list starts to scroll. Chrome
+ * ignores the -webkit- rules wherever the standard properties are set (as the base layer sets them on everything), so
+ * engines that have those rules get them alone, and Firefox gets the standard ones.
+ */
+@utility scrollbar-subtle {
+  scrollbar-gutter: stable;
+  @supports selector(::-webkit-scrollbar) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+    &::-webkit-scrollbar { width: 6px; }
+    &::-webkit-scrollbar-track { background: transparent; }
+    &::-webkit-scrollbar-thumb { border-radius: 9999px; background: var(--color-line-strong); }
+    &:hover::-webkit-scrollbar-thumb { background: var(--color-line-hover); }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+    &:hover { scrollbar-color: var(--color-line-hover) transparent; }
+  }
+}
+
 @layer base {
   html {
     color-scheme: dark;

@@ -62,7 +62,7 @@ async function chatMenu(page: Page, chat: string, item?: string): Promise<string
 }
 
 async function roomMenu(page: Page, item: string) {
-  await page.click('nav[aria-label="Room"] > div button[aria-haspopup="menu"]');
+  await page.click('nav[aria-label="Room"] > div:first-child button[aria-haspopup="menu"]');
   await page.waitForSelector("[role=menuitem]");
   await page.evaluate((i) => ([...document.querySelectorAll("[role=menuitem]")] as HTMLElement[]).find((x) => x.textContent === i)?.click(), item);
 }
@@ -319,7 +319,7 @@ export async function liveChecks(stamp: number, owner: Person, guest: Person, th
   await roomMenu(A, "Archive room");
   await confirmDialog(A, "Archive room");
   await until(A, (id) => !location.pathname.startsWith(`/r/${id}`), roomId, 10_000);
-  await A.click('nav[aria-label="Room"] > div button[aria-haspopup="menu"]');
+  await A.click('nav[aria-label="Room"] > div:first-child button[aria-haspopup="menu"]');
   await A.waitForSelector("[role=menu]");
   const listed = await A.evaluate((n) => [...document.querySelectorAll("[role=menu] a")].some((a) => a.textContent?.includes(n)), roomName);
   await A.keyboard.press("Escape");

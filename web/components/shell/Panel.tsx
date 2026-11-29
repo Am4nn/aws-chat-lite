@@ -89,7 +89,7 @@ export function Panel({ open, overlayOpen, active, onActiveChange, tabs }: {
             );
           })}
         </div>
-        <div id={panelId} role="tabpanel" aria-labelledby={tabId(current.id)} className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">{current.content}</div>
+        <div id={panelId} role="tabpanel" aria-labelledby={tabId(current.id)} className="scrollbar-subtle -mx-2 min-h-0 flex-1 overflow-y-auto px-2">{current.content}</div>
       </div>
     </motion.aside>
   );

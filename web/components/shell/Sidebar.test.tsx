@@ -12,7 +12,7 @@ function sidebar(opts: { canManage?: boolean; activeChatId?: string } = {}) {
   render(
     <Sidebar
       chats={CHATS} me={{ userId: "u1", username: "aman", isCreator: true, isAdmin: false }} roomId="r1" canManage={opts.canManage ?? false}
-      switcher={null} threads={null} budget={null} activeChatId={opts.activeChatId} newChatIds={new Set()}
+      switcher={null} threads={<section aria-label="Agent threads" />} budget={null} activeChatId={opts.activeChatId} newChatIds={new Set()}
       onPalette={() => {}} onNewChat={() => {}} onSignOut={() => {}} {...handlers}
     />,
   );
@@ -41,6 +41,25 @@ describe("Sidebar", () => {
     expect(hide.className).toContain("max-md:hidden");
     fireEvent.click(hide);
     expect(onCollapse).toHaveBeenCalledOnce();
+  });
+
+  it("lists Chats before Agent threads, each half sized to its rows and scrolling in itself", () => {
+    sidebar({ canManage: true });
+    const chats = screen.getByRole("list", { name: "Chats" });
+    const threads = screen.getByRole("region", { name: "Agent threads" });
+    expect(chats.compareDocumentPosition(threads) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const scroller = chats.parentElement!;
+    expect(scroller.className).toMatch(/(^| )overflow-y-auto( |$)/);
+    expect(scroller.className).toContain("scrollbar-subtle");
+    expect(scroller.className).toContain("min-h-0");
+    // The archived list scrolls with the chats, not on its own.
+    expect(within(scroller).getByRole("button", { name: "Archived chats · 1" })).toBeTruthy();
+
+    const halves = [chats.closest("section")!, threads.parentElement!];
+    for (const half of halves) expect(half.className.split(" ")).toEqual(expect.arrayContaining(["basis-[content]", "h-[calc(50%-10px)]"]));
+    expect(halves[0].parentElement).toBe(halves[1].parentElement);
+    expect(halves[0].parentElement!.className).toContain("min-h-0 flex-1");
   });
 
   it("opens Connected apps inside this room, so the sidebar stays", () => {
@@ -75,11 +94,19 @@ describe("Sidebar chats", () => {
     const button = screen.getByRole("button", { name: "Options for #old" });
     button.getBoundingClientRect = () => ({ top: 440, bottom: 468 }) as DOMRect;
     fireEvent.click(button);
-    expect(screen.getByRole("menu").className).toContain("bottom-8");
+    expect(screen.getByRole("menu").style.bottom).toBe(`${window.innerHeight - 440 + 4}px`);
     fireEvent.click(button);
     button.getBoundingClientRect = () => ({ top: 100, bottom: 128 }) as DOMRect;
     fireEvent.click(button);
-    expect(screen.getAllByRole("menu").at(-1)!.className).toContain("top-8");
+    expect(screen.getAllByRole("menu").at(-1)!.style.top).toBe("132px");
+  });
+
+  it("floats a row's menu over the page, so the scrolling chat list can't clip it, and closes it on scroll", () => {
+    sidebar({ canManage: true });
+    menuFor("random");
+    expect(screen.getByRole("menu").className).toContain("fixed");
+    fireEvent.scroll(screen.getByRole("list", { name: "Chats" }).parentElement!);
+    expect(screen.getByRole("button", { name: "Options for #random" }).getAttribute("aria-expanded")).toBe("false");
   });
 
   it("opens the Archived list when the open chat is in it", () => {
