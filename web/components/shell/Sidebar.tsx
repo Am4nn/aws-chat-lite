@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -15,6 +15,14 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Hint } from "@/components/ui/Hint";
 
 type MenuAction = { label: string; icon: LucideIcon; run: () => void };
+
+/**
+ * Chats and agent threads share the space between the search and the footer, each scrolling inside itself. A half
+ * starts at the height of its rows (flex-basis: content) and shrinks only when the two overflow together. Its
+ * preferred height of one half (less half the parent's `gap-5`) makes its automatic minimum the smaller of its rows
+ * and half the space, so a short list keeps all its rows, the other takes the rest, and two long ones split it evenly.
+ */
+const HALF = "flex h-[calc(50%-10px)] basis-[content] flex-col";
 
 /**
  * `chats` come oldest first. `canManage`: I may create, rename and archive chats here (an admin, in a room that isn't
@@ -73,25 +81,28 @@ export function Sidebar({
         <kbd className="ml-auto whitespace-nowrap rounded-[5px] border border-line-strong px-1.5 font-mono text-[11px]">Ctrl K</kbd>
       </button>
 
-      {threads}
-
-      <section>
-        <div className="flex h-[30px] items-center pb-1.5 pl-2.5">
-          <h2 id={headingId} className="text-[11.5px] font-semibold text-text-3">Chats</h2>
-          {canManage && (
-            <button onClick={onNewChat} aria-label="New chat" className="ml-auto grid size-6 place-items-center [@media(pointer:coarse)]:size-8 rounded-md text-text-3 transition-[background-color,color,scale] hover:bg-surface-3 hover:text-text active:scale-90">
-              <Plus aria-hidden="true" size={14} />
-            </button>
-          )}
-        </div>
-        <ul aria-labelledby={headingId} className="flex flex-col gap-1">{open.map(row)}</ul>
-      </section>
-
-      {canManage && archived.length > 0 && (
-        <ArchivedChats key={roomId} holdsActive={archived.some((c) => c.chatId === activeChatId)} count={archived.length}>
-          {archived.map(row)}
-        </ArchivedChats>
-      )}
+      <div className="flex min-h-0 flex-1 flex-col gap-5">
+        <section className={HALF}>
+          <div className="flex h-[30px] shrink-0 items-center pb-1.5 pl-2.5">
+            <h2 id={headingId} className="text-[11.5px] font-semibold text-text-3">Chats</h2>
+            {canManage && (
+              <button onClick={onNewChat} aria-label="New chat" className="ml-auto grid size-6 place-items-center [@media(pointer:coarse)]:size-8 rounded-md text-text-3 transition-[background-color,color,scale] hover:bg-surface-3 hover:text-text active:scale-90">
+                <Plus aria-hidden="true" size={14} />
+              </button>
+            )}
+          </div>
+          {/* Reaches into the sidebar's right padding so the scrollbar sits there and the rows keep their width; the inset keeps focus rings unclipped. */}
+          <motion.div layoutScroll className="scrollbar-subtle -mb-1 -ml-1.5 -mr-3 -mt-1 flex min-h-0 flex-col gap-5 overflow-y-auto px-1.5 py-1">
+            <ul aria-labelledby={headingId} className="flex flex-col gap-1">{open.map(row)}</ul>
+            {canManage && archived.length > 0 && (
+              <ArchivedChats key={roomId} holdsActive={archived.some((c) => c.chatId === activeChatId)} count={archived.length}>
+                {archived.map(row)}
+              </ArchivedChats>
+            )}
+          </motion.div>
+        </section>
+        <div className={HALF}>{threads}</div>
+      </div>
 
       <div className="mt-auto flex flex-col gap-3">
         {budget}
@@ -170,7 +181,7 @@ function ArchivedChats({ holdsActive, count, children }: { holdsActive: boolean;
           <motion.ul
             id={listId}
             aria-label="Archived chats"
-            // Clipped only while it grows or shrinks: once open, a row's menu has to reach past it.
+            // Clipped only while it grows or shrinks: once open, a row's focus ring has to reach past it.
             initial={{ height: 0, opacity: 0, overflow: "hidden" }}
             animate={{ height: "auto", opacity: 1, transitionEnd: { overflow: "visible" } }}
             exit={{ height: 0, opacity: 0, overflow: "hidden" }}
@@ -208,21 +219,39 @@ function CountBadge({ mention = false, ref, children }: { mention?: boolean; ref
 /** A menu row's height and the menu's padding and border, to tell whether it fits below its row. */
 const MENU_ITEM = 32;
 const MENU_GAP = 44;
+/** Between the menu button and the menu. */
+const MENU_OFFSET = 4;
 
+/**
+ * The menu is fixed to the viewport, since the chat list scrolls and would clip it. It opens upward when there is no
+ * room for it below its row before the sidebar ends, and closes on any scroll rather than drift away from its row.
+ */
 function RowMenu({ name, actions }: { name: string; actions: MenuAction[] }) {
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);
-  const [up, setUp] = useState(false);
+  const [place, setPlace] = useState<CSSProperties>({});
   const ref = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const up = place.bottom !== undefined;
 
-  // The sidebar scrolls, so a menu that doesn't fit below its row would be cut off; it opens upward instead.
   function toggle() {
     const nav = button.current?.closest("nav")?.getBoundingClientRect();
     const row = button.current?.getBoundingClientRect();
-    if (nav && row) setUp(nav.bottom - row.bottom < actions.length * MENU_ITEM + MENU_GAP);
+    if (nav && row) {
+      const right = window.innerWidth - row.right;
+      setPlace(nav.bottom - row.bottom < actions.length * MENU_ITEM + MENU_GAP
+        ? { right, bottom: window.innerHeight - row.top + MENU_OFFSET }
+        : { right, top: row.bottom + MENU_OFFSET });
+    }
     setOpen(!open);
   }
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    // Scroll events don't bubble, so only a capturing listener hears the list's own scrolling.
+    window.addEventListener("scroll", close, true);
+    return () => window.removeEventListener("scroll", close, true);
+  }, [open]);
   useClickOutside(ref, open, () => setOpen(false));
   useEscape(open, () => {
     setOpen(false);
@@ -249,8 +278,8 @@ function RowMenu({ name, actions }: { name: string; actions: MenuAction[] }) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, transition: reduced ? instant : { duration: dur.fast } }}
             transition={reduced ? instant : { duration: dur.fast, ease: easeOut }}
-            style={{ transformOrigin: up ? "bottom right" : "top right" }}
-            className={`absolute right-0 ${up ? "bottom-8" : "top-8"} z-30 w-40 rounded-xl border border-line-strong bg-surface-2 p-1 shadow-menu`}
+            style={{ ...place, transformOrigin: up ? "bottom right" : "top right" }}
+            className="fixed z-30 w-40 rounded-xl border border-line-strong bg-surface-2 p-1 shadow-menu"
           >
             {actions.map(({ label, icon: Icon, run }, i) => (
               <button

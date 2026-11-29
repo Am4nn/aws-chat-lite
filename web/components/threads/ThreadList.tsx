@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useRef } from "react";
+import { useContext, useId, useRef } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { Bot, Plus } from "lucide-react";
@@ -30,11 +30,12 @@ export function ThreadList({ roomId, activeThreadId, canCreate, timeZone, mentio
   // Threads that appear after the page loaded (just started) get a one-time entrance.
   const initial = useRef(new Set(threads.map((t) => t.threadId)));
   const agents = useContext(RoomAgentsContext);
+  const headingId = useId();
 
   return (
-    <section>
-      <div className="flex h-[30px] items-center gap-2 pb-1.5 pl-2.5">
-        <h2 className="text-[11.5px] font-semibold text-text-3">Agent threads</h2>
+    <section aria-labelledby={headingId} className="flex min-h-0 flex-col">
+      <div className="flex h-[30px] shrink-0 items-center gap-2 pb-1.5 pl-2.5">
+        <h2 id={headingId} className="text-[11.5px] font-semibold text-text-3">Agent threads</h2>
         {threads.length > 0 && (
           <span className={`ml-auto font-mono text-[11px] tabular-nums transition-colors duration-300 ${live ? "text-lime" : "text-text-3"}`}>{live} live</span>
         )}
@@ -57,7 +58,8 @@ export function ThreadList({ roomId, activeThreadId, canCreate, timeZone, mentio
           </div>
         )
         : (
-          <ul className="flex flex-col gap-1">
+          // Reaches into the sidebar's right padding so the scrollbar sits there and the rows keep their width; the inset keeps focus rings unclipped.
+          <motion.ul layoutScroll className="scrollbar-subtle -mb-1 -ml-1.5 -mr-3 -mt-1 flex min-h-0 flex-col gap-1 overflow-y-auto px-1.5 py-1">
             {shown.map((t) => (
               <ThreadRow
                 key={t.threadId} thread={t} href={`/r/${roomId}/t/${t.number}`} active={t.threadId === activeThreadId}
@@ -65,7 +67,7 @@ export function ThreadList({ roomId, activeThreadId, canCreate, timeZone, mentio
                 mentions={mentions[t.threadId] ?? 0}
               />
             ))}
-          </ul>
+          </motion.ul>
         )}
     </section>
   );
