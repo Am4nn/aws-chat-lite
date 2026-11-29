@@ -1,0 +1,146 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { docClient } from "../lib/db.js";
+import { skillsRepo } from "./repo.js";
+
+const stored = vi.hoisted(() => ({ puts: [] as string[], deletes: [] as string[] }));
+vi.mock("./storage.js", async (real) => ({
+  ...await real<typeof import("./storage.js")>(),
+  putFiles: async (keyOf: (path: string) => string, files: Record<string, string>) => void stored.puts.push(...Object.keys(files).map(keyOf)),
+  findText: async () => "---\nname: pr-review\ndescription: The old way\n---\n",
+}));
+vi.mock("../workspace/storage.js", () => ({ deleteObjects: async (keys: string[]) => void stored.deletes.push(...keys) }));
+vi.mock("../audit/repo.js", () => ({ auditRepo: () => ({ record: async () => ({}) }) }));
+
+Object.assign(process.env, { TABLE_NAME: "t", AWS_REGION: "us-east-1" });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  stored.puts.length = 0;
+  stored.deletes.length = 0;
+});
+
+const ann = { userId: "u1", username: "ann" };
+const SKILL = "---\nname: pr-review\ndescription: Review a PR\n---\nRead the diff.";
+const roomSkill = { pk: "ROOM#r", sk: "SKILL#pr-review", name: "pr-review", skillId: "s1", source: "room", pinned: 2, description: "Review a PR", requires: [] };
+const agent = (agentId: string, skills?: string[]) => ({
+  pk: "ROOM#r", sk: `AGENT#${agentId}`, agentId, name: agentId, builtIn: false, ...(skills && { skills: new Set(skills) }),
+});
+
+type Fake = { role?: string; agents?: Record<string, unknown>[]; reserved?: number; cancelAt?: number };
+
+/** Room `r`, where the caller has `role` and `pr-review` (s1) is at v2; a transaction fails at item `cancelAt`. */
+function fakeTable({ role = "admin", agents = [agent("scout")], reserved = 3, cancelAt }: Fake = {}) {
+  return vi.spyOn(docClient(), "send").mockImplementation((async (c: unknown) => {
+    if (c instanceof GetCommand) {
+      const { sk } = c.input.Key as { sk: string };
+      if (sk.startsWith("MEMBER#")) return { Item: { role } };
+      if (sk === "SKILL#pr-review") return { Item: roomSkill };
+      if (sk === "VER#000001") return { Item: { skillId: "s1", version: 1, files: [] } };
+      if (sk === "META") return { Item: { skillId: "s1", latest: 2 } };
+      return {};
+    }
+    if (c instanceof QueryCommand) return { Items: String(c.input.ExpressionAttributeValues?.[":a"]) === "AGENT#" ? agents : [] };
+    if (c instanceof UpdateCommand && c.input.UpdateExpression?.startsWith("ADD reserved")) return { Attributes: { reserved } };
+    if (c instanceof TransactWriteCommand && cancelAt !== undefined) {
+      throw Object.assign(new Error("cancelled"), {
+        name: "TransactionCanceledException",
+        CancellationReasons: c.input.TransactItems!.map((_, i) => ({ Code: i === cancelAt ? "ConditionalCheckFailed" : "None" })),
+      });
+    }
+    return {};
+  }) as never);
+}
+
+const sent = <T>(send: ReturnType<typeof fakeTable>, type: new (...a: never[]) => T): T[] =>
+  send.mock.calls.map(([c]) => c as unknown).filter((c) => c instanceof type) as T[];
+
+describe("skills repo", () => {
+  it("lets only the room's owner and admins change its skills", async () => {
+    const send = fakeTable({ role: "member" });
+    const refusal = "Only the room's owner and admins can change its skills.";
+    await expect(skillsRepo().createRoomSkill(ann, "r", { "SKILL.md": SKILL })).rejects.toThrow(refusal);
+    await expect(skillsRepo().saveVersion(ann, "r", "pr-review", { "SKILL.md": SKILL })).rejects.toThrow(refusal);
+    await expect(skillsRepo().setAgents(ann, "r", "pr-review", [])).rejects.toThrow(refusal);
+    await expect(skillsRepo().remove(ann, "r", "pr-review")).rejects.toThrow(refusal);
+    await expect(skillsRepo().rollback(ann, "r", "pr-review", 1)).rejects.toThrow(refusal);
+    expect(sent(send, TransactWriteCommand)).toEqual([]);
+    expect(stored.puts).toEqual([]);
+  });
+
+  it("writes a new skill's files as v1, then claims a slot and the name in one transaction", async () => {
+    const send = fakeTable();
+    const skill = await skillsRepo().createRoomSkill(ann, "r", { "SKILL.md": SKILL.replace("pr-review", "notes"), "docs/a.md": "a" });
+    expect(skill).toMatchObject({ name: "notes", source: "room", pinned: 1, latest: 1, description: "Review a PR", requires: [], agents: [] });
+    expect(stored.puts).toEqual([`skills/${skill.skillId}/v1/SKILL.md`, `skills/${skill.skillId}/v1/docs/a.md`]);
+    const [items] = sent(send, TransactWriteCommand).map((t) => t.input.TransactItems!);
+    expect(items!.map((i) => Object.keys(i)[0])).toEqual(["Update", "Put", "Put", "Put"]);
+    expect(items![0]!.Update).toMatchObject({ Key: { pk: "ROOM#r", sk: "META" }, UpdateExpression: "ADD skillCount :one" });
+    expect(items![1]!.Put).toMatchObject({ Item: { pk: "ROOM#r", sk: "SKILL#notes", pinned: 1 }, ConditionExpression: "attribute_not_exists(pk)" });
+    expect(items![3]!.Put!.Item).toMatchObject({ sk: "VER#000001", createdBy: "ann", files: [{ path: "SKILL.md" }, { path: "docs/a.md" }] });
+  });
+
+  it("refuses a taken name before writing anything, a full room, and names the routes use", async () => {
+    fakeTable();
+    await expect(skillsRepo().createRoomSkill(ann, "r", { "SKILL.md": SKILL })).rejects.toThrow("pr-review is already a skill in this room.");
+    expect(stored.puts).toEqual([]);
+    fakeTable({ cancelAt: 0 });
+    await expect(skillsRepo().createRoomSkill(ann, "r", { "SKILL.md": SKILL.replace("pr-review", "notes") })).rejects.toThrow("A room has at most 50 skills.");
+    expect(stored.deletes).toHaveLength(1);
+    await expect(skillsRepo().createRoomSkill(ann, "r", { "SKILL.md": SKILL.replace("pr-review", "uploads") })).rejects.toThrow("uploads is a reserved name");
+  });
+
+  it("reserves a version number before writing its files, so two saves never share a prefix", async () => {
+    const send = fakeTable({ reserved: 3 });
+    const version = await skillsRepo().saveVersion(ann, "r", "pr-review", { "SKILL.md": SKILL }, { approvedBy: "bea" });
+    expect(version).toMatchObject({ skillId: "s1", version: 3, createdBy: "ann", approvedBy: "bea" });
+    expect(stored.puts).toEqual(["skills/s1/v3/SKILL.md"]);
+    const [items] = sent(send, TransactWriteCommand).map((t) => t.input.TransactItems!);
+    expect(items![0]!.Put).toMatchObject({ Item: { sk: "VER#000003" }, ConditionExpression: "attribute_not_exists(pk)" });
+    expect(items![1]!.Update).toMatchObject({ Key: { pk: "SKILL#s1", sk: "META" }, ConditionExpression: "latest < :v" });
+    expect(items![2]!.Update).toMatchObject({ Key: { pk: "ROOM#r", sk: "SKILL#pr-review" }, ExpressionAttributeValues: expect.objectContaining({ ":v": 3 }) });
+  });
+
+  it("marks the room's skill private while its pinned version was drafted from private content", async () => {
+    const send = fakeTable();
+    await skillsRepo().saveVersion(ann, "r", "pr-review", { "SKILL.md": SKILL }, { private: true });
+    const [items] = sent(send, TransactWriteCommand).map((t) => t.input.TransactItems!);
+    expect(items![0]!.Put!.Item).toMatchObject({ private: true });
+    expect(items![2]!.Update).toMatchObject({ ExpressionAttributeNames: { "#private": "private" }, ExpressionAttributeValues: expect.objectContaining({ ":private": true }) });
+  });
+
+  it("keeps a skill's name, and refuses a save that lost the race for the newest version", async () => {
+    fakeTable();
+    await expect(skillsRepo().saveVersion(ann, "r", "pr-review", { "SKILL.md": SKILL.replace("pr-review", "other") }))
+      .rejects.toThrow("SKILL.md must keep name: pr-review; a skill's name can't change.");
+    fakeTable({ cancelAt: 1 });
+    await expect(skillsRepo().saveVersion(ann, "r", "pr-review", { "SKILL.md": SKILL })).rejects.toThrow("pr-review just changed; try again.");
+    expect(stored.deletes).toEqual(["skills/s1/v3/SKILL.md"]);
+  });
+
+  it("grants and revokes by changing only the agents whose switch moved, capped per agent", async () => {
+    const send = fakeTable({ agents: [agent("scout"), agent("helper", ["pr-review"]), agent("idle")] });
+    await skillsRepo().setAgents(ann, "r", "pr-review", ["scout"]);
+    const updates = sent(send, UpdateCommand).map((u) => [u.input.Key!.sk, u.input.UpdateExpression]);
+    expect(updates).toEqual([["AGENT#helper", "DELETE skills :name"], ["AGENT#scout", "ADD skills :name"]]);
+    expect(sent(send, UpdateCommand)[1]!.input.ConditionExpression).toContain("size(skills) < :max");
+    await expect(skillsRepo().setAgents(ann, "r", "pr-review", ["ghost"])).rejects.toThrow("No such agent in this room.");
+  });
+
+  it("a deleted skill loses its grants first, so a later skill of the same name isn't granted by accident", async () => {
+    const send = fakeTable({ agents: [agent("helper", ["pr-review"])] });
+    await skillsRepo().remove(ann, "r", "pr-review");
+    const calls = send.mock.calls.map(([c]) => c);
+    const revoke = calls.findIndex((c) => c instanceof UpdateCommand && c.input.UpdateExpression === "DELETE skills :name");
+    expect(revoke).toBeGreaterThan(-1);
+    expect(revoke).toBeLessThan(calls.findIndex((c) => c instanceof TransactWriteCommand));
+  });
+
+  it("rolls back by pinning an older version and taking its description", async () => {
+    const send = fakeTable();
+    await skillsRepo().rollback(ann, "r", "pr-review", 1);
+    const [pin] = sent(send, UpdateCommand);
+    expect(pin!.input).toMatchObject({ Key: { sk: "SKILL#pr-review" }, ExpressionAttributeValues: { ":v": 1, ":description": "The old way" } });
+    await expect(skillsRepo().rollback(ann, "r", "pr-review", 7)).rejects.toThrow("No such version.");
+  });
+});

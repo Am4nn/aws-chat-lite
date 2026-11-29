@@ -108,3 +108,14 @@ describe("agents repo: the global count of each name", () => {
     expect(transactions(send).map(countChanges)).toEqual([["scout: -1"], []]);
   });
 });
+
+describe("agents repo: skills", () => {
+  it("gives an agent's skills as sorted names, since the table keeps them as a string set and JSON has no sets", async () => {
+    vi.spyOn(docClient(), "send").mockImplementation((async (c: unknown) => {
+      if (c instanceof GetCommand) return { Item: { ...stored, skills: new Set(["pr-review", "notes"]) } };
+      return { Items: [{ ...stored, skills: new Set(["pr-review", "notes"]) }, { pk: "ROOM#r", sk: "AGENT#agent", agentId: "agent", skills: new Set(["notes"]) }] };
+    }) as never);
+    expect((await agentsRepo().byId("r", "a1"))?.skills).toEqual(["notes", "pr-review"]);
+    expect((await agentsRepo().list("r")).map((a) => [a.name, a.skills])).toEqual([["agent", ["notes"]], ["scout", ["notes", "pr-review"]]]);
+  });
+});

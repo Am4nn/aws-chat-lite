@@ -29,6 +29,8 @@ describe("auditLine", () => {
     expect(auditLine(entry({ kind: "mode", threadNumber: undefined, detail: "Agent approvals: Auto" }))).toBe("bea set Agent approvals: Auto");
     expect(auditLine(entry({ kind: "cap", threadNumber: undefined, detail: "Agent posts per run: 3" }))).toBe("bea set Agent posts per run: 3");
   });
+  it("skill", () => expect(auditLine(entry({ kind: "skill", threadNumber: undefined, detail: "saved pr-review v2" })))
+    .toBe("bea saved pr-review v2"));
 });
 
 describe("auditMayHaveChanged", () => {

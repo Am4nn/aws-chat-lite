@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Conflict, ValidationError } from "../../lib/errors.js";
-import type { RoomSkill } from "../../skills/model.js";
+import { Conflict } from "../../lib/errors.js";
+import { BAD_PATH } from "../../workspace/paths.js";
+import { skillFile, type RoomSkill } from "../../skills/model.js";
 import type { ToolEnv } from "../types.js";
 import { SKILL_SAVE } from "./save.js";
 
@@ -14,24 +15,9 @@ vi.mock("../../skills/repo.js", () => ({
 vi.mock("../../skills/agent-drafts.js", () => ({
   saveAgentDraft: fake.saveAgentDraft, agentDraftTexts: fake.agentDraftTexts, dropAgentDraft: fake.dropAgentDraft,
 }));
-// The folder rules themselves are the skills model's: here a tree is valid with a SKILL.md naming the skill.
-vi.mock("../../skills/model.js", async (actual) => ({
-  ...await actual<object>(),
-  validateTree: (files: { path: string; bytes: Uint8Array }[]) => {
-    if (files.some((f) => f.path.includes(".."))) throw new ValidationError("Use a relative path.");
-    if (!files.some((f) => f.path === "SKILL.md")) throw new ValidationError("A skill needs a SKILL.md at its root.");
-    return Object.fromEntries(files.map((f) => [f.path, Buffer.from(f.bytes).toString()]));
-  },
-  parseSkillMd: (text: string) => ({ name: /name: (\S+)/.exec(text)![1], description: "Reviews PRs.", requires: [], body: "" }),
-  skillFile: (path: string, text: string) => ({ path, size: text.length, type: "text/markdown", sha256: "h" }),
-}));
-
 const skillMd = (name: string) => `---\nname: ${name}\ndescription: Reviews PRs.\n---\nRead the diff.`;
 const files = { "SKILL.md": skillMd("pr-review"), "checklist.md": "- tests" };
-const manifest = [
-  { path: "SKILL.md", size: files["SKILL.md"].length, type: "text/markdown", sha256: "h" },
-  { path: "checklist.md", size: 7, type: "text/markdown", sha256: "h" },
-];
+const manifest = Object.entries(files).map(([path, text]) => skillFile(path, text));
 const skill = (over: Partial<RoomSkill> = {}): RoomSkill => ({
   name: "pr-review", skillId: "k1", source: "room", pinned: 2, latest: 2, description: "Reviews PRs.", requires: [], agents: ["S"], ...over,
 });
@@ -62,7 +48,7 @@ describe("before anyone is asked", () => {
 
   it("refuses a folder the skill rules refuse, in their words", async () => {
     expect(await SKILL_SAVE.check!({ name: "pr-review", files: { "notes.md": "x" } }, env)).toBe("A skill needs a SKILL.md at its root.");
-    expect(await SKILL_SAVE.check!({ name: "pr-review", files: { ...files, "../x": "y" } }, env)).toBe("Use a relative path.");
+    expect(await SKILL_SAVE.check!({ name: "pr-review", files: { ...files, "../x": "y" } }, env)).toBe(BAD_PATH);
   });
 
   it.each([[undefined], [["SKILL.md"]], [{ "SKILL.md": 4 }]])("refuses files given as %j", async (bad) => {

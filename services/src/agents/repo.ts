@@ -5,7 +5,7 @@ import {
   conditionFailed, docClient, failedAt, queryAll, setFields, tableName, transactionConflict, transactWrite, type TransactItem,
 } from "../lib/db.js";
 import { Conflict, Forbidden, NotFound, ValidationError } from "../lib/errors.js";
-import { agentNameCountKey, roomKey, roomMetaKey, usernameKey } from "../lib/keys.js";
+import { agentKey, agentNameCountKey, roomKey, roomMetaKey, usernameKey } from "../lib/keys.js";
 import { requireMember } from "../rooms/membership.js";
 import { roomChanged } from "../live/broadcast.js";
 import { uniqueCandidates } from "../threads/model.js";
@@ -17,7 +17,6 @@ export type AgentInput = Pick<Agent, "name" | "instructions" | "tools" | "model"
 /** Who an agent is from: the member who made or approved it ("" for none), and the agent that made it. */
 type Origin = Pick<Agent, "createdBy" | "createdByName" | "madeBy">;
 
-const agentKey = (roomId: string, agentId: string) => ({ pk: roomKey(roomId), sk: `AGENT#${agentId}` });
 const nameKey = (roomId: string, name: string) => ({ pk: roomKey(roomId), sk: `AGENTNAME#${name}` });
 export const BUILT_IN_REFUSAL = "The built-in @agent can't be renamed, deleted or copied.";
 const taken = (name: string) => new Conflict(`@${name} is taken in this room.`);
@@ -28,10 +27,11 @@ const someonesUsername = (name: string) => new Conflict(`@${name} is someone's u
  * The built-in is stored only once an admin edits it, and then only the fields they changed. One saved before it had a
  * default role, or saved blank, keeps the default: an @agent with no role gives other agents nothing to hand it by.
  */
-function toAgent({ pk: _pk, sk: _sk, ...item }: Record<string, unknown>): StoredAgent {
-  return item.agentId === BUILT_IN.agentId
+function toAgent({ pk: _pk, sk: _sk, skills, ...item }: Record<string, unknown>): StoredAgent {
+  const agent = item.agentId === BUILT_IN.agentId
     ? { ...BUILT_IN, ...item, instructions: (item.instructions as string | undefined) || BUILT_IN.instructions }
     : item as StoredAgent;
+  return skills === undefined ? agent : { ...agent, skills: [...skills as Iterable<string>].sort() };
 }
 
 

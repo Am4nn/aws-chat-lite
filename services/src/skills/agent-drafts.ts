@@ -2,9 +2,8 @@ import { randomUUID } from "node:crypto";
 import { DeleteCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { docClient, tableName } from "../lib/db.js";
 import { skillDraftKey } from "../lib/keys.js";
-import { missingObject } from "../lib/s3.js";
-import { getBytes, putBytes } from "../workspace/storage.js";
-import { draftObjectKey, type SkillFile } from "./model.js";
+import type { SkillFile } from "./model.js";
+import { draftObjectKey, findText, putFiles } from "./storage.js";
 
 /** As long as the bucket keeps a draft's files. */
 const DRAFT_DAYS = 30;
@@ -18,7 +17,7 @@ type Proposal = { roomId: string; name: string; description: string; by: string;
  */
 export async function saveAgentDraft(p: Proposal, text: Record<string, string>, files: SkillFile[]): Promise<string> {
   const draftId = randomUUID();
-  await Promise.all(files.map((f) => putBytes(draftObjectKey(draftId, f.path), Buffer.from(text[f.path]!), f.type)));
+  await putFiles((path) => draftObjectKey(draftId, path), text, files);
   await docClient().send(new PutCommand({
     TableName: tableName(),
     Item: {
@@ -31,13 +30,9 @@ export async function saveAgentDraft(p: Proposal, text: Record<string, string>, 
 
 /** The draft's files by path, or null once any of them has expired. */
 export async function agentDraftTexts(draftId: string, files: SkillFile[]): Promise<Record<string, string> | null> {
-  try {
-    const bytes = await Promise.all(files.map((f) => getBytes(draftObjectKey(draftId, f.path))));
-    return Object.fromEntries(files.map((f, i) => [f.path, Buffer.from(bytes[i]!).toString("utf8")]));
-  } catch (e) {
-    if (missingObject(e)) return null;
-    throw e;
-  }
+  const texts = await Promise.all(files.map((f) => findText(draftObjectKey(draftId, f.path))));
+  if (texts.includes(null)) return null;
+  return Object.fromEntries(files.map((f, i) => [f.path, texts[i]!]));
 }
 
 /** Its files expire with the bucket's rule for drafts. */

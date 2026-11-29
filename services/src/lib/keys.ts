@@ -31,4 +31,13 @@ export const usernameKey = (username: string) => ({ pk: `USERNAME#${username.toL
 
 export const runKey = (runId: string) => ({ pk: `RUN#${runId}`, sk: "META" });
 
+/** A skill's identity and latest version; each version is an item of its own beside it, numbered for sorting. */
+export const skillMetaKey = (skillId: string) => ({ pk: `SKILL#${skillId}`, sk: "META" });
+export const skillVersionKey = (skillId: string, version: number) => ({ pk: `SKILL#${skillId}`, sk: `VER#${String(version).padStart(6, "0")}` });
+
+/** A skill in a room, by its name, which the key keeps unique in the room. */
+export const roomSkillKey = (roomId: string, name: string) => ({ pk: roomKey(roomId), sk: `SKILL#${name}` });
+
 export const skillDraftKey = (draftId: string) => ({ pk: `SKILLDRAFT#${draftId}`, sk: "META" });
+
+export const agentKey = (roomId: string, agentId: string) => ({ pk: roomKey(roomId), sk: `AGENT#${agentId}` });
