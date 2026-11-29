@@ -26,7 +26,7 @@ export async function skillChecks(stamp: number, owner: Person, guest: Person) {
   const file = await bff(B, `${base}/pr-review/file?path=checklist.md`);
   check(file.body.text === "1. Tests pass", "a member reads a skill's file");
 
-  const saved = await bff(A, `${base}/pr-review`, "PUT", { files: { "SKILL.md": skillMd("Review a PR with care") } });
+  const saved = await bff(A, `${base}/pr-review`, "PUT", { files: { "SKILL.md": skillMd("Review a PR with care") }, base: 1 });
   check(saved.body.version?.version === 2, "saving makes v2");
   await bff(A, `${base}/pr-review/rollback`, "POST", { version: 1 });
   const detail = await bff(A, `${base}/pr-review`);

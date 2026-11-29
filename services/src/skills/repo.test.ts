@@ -31,18 +31,18 @@ const agent = (agentId: string, skills?: string[]) => ({
 
 type Fake = {
   role?: string; agents?: Record<string, unknown>[]; reserved?: number; cancelAt?: number; source?: string; files?: { path: string }[];
-  grantSeq?: number;
+  grantSeq?: number; skillCount?: number;
 };
 
 /** Room `r`, where the caller has `role` and `pr-review` (s1) is at v2; a transaction fails at item `cancelAt`. */
-function fakeTable({ role = "admin", agents = [agent("scout")], reserved = 3, cancelAt, source = "room", files = [], grantSeq }: Fake = {}) {
+function fakeTable({ role = "admin", agents = [agent("scout")], reserved = 3, cancelAt, source = "room", files = [], grantSeq, skillCount }: Fake = {}) {
   return vi.spyOn(docClient(), "send").mockImplementation((async (c: unknown) => {
     if (c instanceof GetCommand) {
       const { sk } = c.input.Key as { sk: string };
       if (sk.startsWith("MEMBER#")) return { Item: { role } };
       if (sk === "SKILL#pr-review") return { Item: { ...roomSkill, source, ...(grantSeq !== undefined && { grantSeq }) } };
       if (sk === "VER#000001") return { Item: { skillId: "s1", version: 1, files } };
-      if (sk === "META") return { Item: { skillId: "s1", latest: 2 } };
+      if (sk === "META") return { Item: c.input.Key!.pk === "ROOM#r" ? { skillCount } : { skillId: "s1", latest: 2 } };
       return {};
     }
     if (c instanceof QueryCommand) return { Items: String(c.input.ExpressionAttributeValues?.[":a"]) === "AGENT#" ? agents : [] };
@@ -85,13 +85,12 @@ describe("skills repo", () => {
     expect(items![3]!.Put!.Item).toMatchObject({ sk: "VER#000001", createdBy: "ann", files: [{ path: "SKILL.md" }, { path: "docs/a.md" }] });
   });
 
-  it("refuses a taken name before writing anything, a full room, and names the routes use", async () => {
+  it("refuses a taken name or a full room before writing anything, and names the routes use", async () => {
     fakeTable();
     await expect(skillsRepo().createRoomSkill(ann, "r", { "SKILL.md": SKILL })).rejects.toThrow("pr-review is already a skill in this room.");
-    expect(stored.puts).toEqual([]);
-    fakeTable({ cancelAt: 0 });
+    fakeTable({ skillCount: 50 });
     await expect(skillsRepo().createRoomSkill(ann, "r", { "SKILL.md": SKILL.replace("pr-review", "notes") })).rejects.toThrow("A room has at most 50 skills.");
-    expect(stored.deletes).toHaveLength(1);
+    expect(stored.puts).toEqual([]);
     await expect(skillsRepo().createRoomSkill(ann, "r", { "SKILL.md": SKILL.replace("pr-review", "uploads") })).rejects.toThrow("uploads is a reserved name");
   });
 
@@ -119,8 +118,32 @@ describe("skills repo", () => {
     await expect(skillsRepo().saveVersion(ann, "r", "pr-review", { "SKILL.md": SKILL.replace("pr-review", "other") }))
       .rejects.toThrow("SKILL.md must keep name: pr-review; a skill's name can't change.");
     fakeTable({ cancelAt: 1 });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(skillsRepo().saveVersion(ann, "r", "pr-review", { "SKILL.md": SKILL })).rejects.toThrow("pr-review just changed; try again.");
-    expect(stored.deletes).toEqual(["skills/s1/v3/SKILL.md"]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("unused"), "skills/s1/v3/");
+  });
+
+  it("never deletes the files of a save that lost a race, so the run Lambda needs no right to delete them", async () => {
+    fakeTable({ cancelAt: 2 });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(skillsRepo().createRoomSkill(ann, "r", { "SKILL.md": SKILL.replace("pr-review", "notes") })).rejects.toThrow();
+    fakeTable({ cancelAt: 1 });
+    await expect(skillsRepo().saveVersion(ann, "r", "pr-review", { "SKILL.md": SKILL })).rejects.toThrow();
+    expect(stored.deletes).toEqual([]);
+  });
+
+  it("saves over the version the editor started from, or tells who saved a newer one first", async () => {
+    const send = fakeTable();
+    await skillsRepo().saveVersion(ann, "r", "pr-review", { "SKILL.md": SKILL }, {}, 2);
+    const [items] = sent(send, TransactWriteCommand).map((t) => t.input.TransactItems!);
+    expect(items![1]!.Update).toMatchObject({ ConditionExpression: "latest < :v AND latest = :base", ExpressionAttributeValues: expect.objectContaining({ ":base": 2 }) });
+    const newer = "Someone saved a newer version of pr-review. Reload to see it.";
+    stored.puts.length = 0;
+    await expect(skillsRepo().saveVersion(ann, "r", "pr-review", { "SKILL.md": SKILL }, {}, 1)).rejects.toThrow(newer);
+    expect(stored.puts).toEqual([]);
+    fakeTable({ cancelAt: 1 });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(skillsRepo().saveVersion(ann, "r", "pr-review", { "SKILL.md": SKILL }, {}, 2)).rejects.toThrow(newer);
   });
 
   it("grants and revokes by changing only the agents whose switch moved, capped per agent, marking each grant", async () => {

@@ -36,4 +36,16 @@ describe("skills library", () => {
     expect(fn.props.Timeout).toBe(60);
     expect(template().findOutputs("SkillsSeedFnName").SkillsSeedFnName.Value).toEqual({ Ref: fn.logicalId });
   });
+
+  it("the seed Lambda reaches only the library's items: the catalog, its name guards and the skills' own partitions", () => {
+    const onTable = statementsOf(fnNamed("cl-local-skills-seed")).filter((s: any) => JSON.stringify(s.Resource).includes("Main"));
+    expect(onTable).toHaveLength(1);
+    const [items] = onTable;
+    expect([items.Action].flat().sort()).toEqual(["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]);
+    expect(items.Condition).toEqual({
+      "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["GLOBALSKILLS", "GLOBALSKILL#*", "SKILL#*"] },
+      Null: { "dynamodb:LeadingKeys": "false" },
+    });
+    expect(JSON.stringify(items.Resource)).not.toContain("index");
+  });
 });

@@ -82,8 +82,9 @@ describe("skills API", () => {
     const files = { "SKILL.md": "s" };
     expect(await call("POST /rooms/{roomId}/skills", { body: { files } })).toEqual({ status: 201, body: { skill } });
     expect(fakes.skills.createRoomSkill).toHaveBeenCalledWith(ann, "r", files);
-    expect(await call("PUT /rooms/{roomId}/skills/{name}", { params: named, body: { files } })).toEqual({ status: 200, body: { version: { skillId: "s1", version: 4 } } });
-    expect(fakes.skills.saveVersion).toHaveBeenCalledWith(ann, "r", "pr-review", files);
+    expect(await call("PUT /rooms/{roomId}/skills/{name}", { params: named, body: { files, base: 3 } }))
+      .toEqual({ status: 200, body: { version: { skillId: "s1", version: 4 } } });
+    expect(fakes.skills.saveVersion).toHaveBeenCalledWith(ann, "r", "pr-review", files, {}, 3);
     expect(await call("PUT /rooms/{roomId}/skills/{name}/agents", { params: named, body: { agentIds: ["a1"] } })).toEqual({ status: 204, body: undefined });
     expect(fakes.skills.setAgents).toHaveBeenCalledWith(ann, "r", "pr-review", ["a1"]);
     expect(await call("POST /rooms/{roomId}/skills/{name}/rollback", { params: named, body: { version: 1 } })).toMatchObject({ status: 204 });
@@ -95,7 +96,8 @@ describe("skills API", () => {
 
   it.each([
     ["POST /rooms/{roomId}/skills", { files: ["SKILL.md"] }, "files maps each path to its text."],
-    ["PUT /rooms/{roomId}/skills/{name}", { files: { "SKILL.md": 3 } }, "files maps each path to its text."],
+    ["PUT /rooms/{roomId}/skills/{name}", { files: { "SKILL.md": 3 }, base: 1 }, "files maps each path to its text."],
+    ["PUT /rooms/{roomId}/skills/{name}", { files: { "SKILL.md": "s" } }, "A version is a whole number from 1."],
     ["PUT /rooms/{roomId}/skills/{name}/agents", { agentIds: "a1" }, "agentIds is a list of agent ids."],
     ["POST /rooms/{roomId}/skills/{name}/rollback", { version: 0 }, "A version is a whole number from 1."],
     ["POST /rooms/{roomId}/skills/drafts/{draftId}/approve", { asName: "Bad Name" }, "A skill's name uses a-z, 0-9 and dashes, up to 64 characters."],

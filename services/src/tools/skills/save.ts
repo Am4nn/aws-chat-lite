@@ -92,7 +92,7 @@ export const SKILL_SAVE: Tool = {
       await dropAgentDraft(draftId);
       return `Added the skill ${name}. Only the agents an owner or admin gives it to can use it.`;
     }
-    const { version } = await repo.saveVersion(env.approver, env.room.roomId, name, text, by);
+    const { version } = await repo.saveVersion(env.approver, env.room.roomId, name, text, by, Number(input.base));
     await dropAgentDraft(draftId);
     return `Saved ${name} v${version}.`;
   }),

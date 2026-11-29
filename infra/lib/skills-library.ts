@@ -28,7 +28,7 @@ export function addSkillsLibrary(stack: CoreStack, files: s3.IBucket) {
   // A deploy step rather than a CloudFormation custom resource: CDK's custom-resource Lambdas call AWS on port 443,
   // which Floci doesn't serve, and a failed custom resource leaves a Floci stack it can't roll back.
   const seed = stack.addFunction("skills-seed", "skills/seed.ts", {
-    tableAccess: true, timeout: Duration.seconds(60), environment: stack.filesEnvironment(files),
+    timeout: Duration.seconds(60), environment: stack.filesEnvironment(files),
     bundling: {
       minify: true,
       // The starter folders travel inside the bundle; node does the copy so it runs the same in cmd and bash.
@@ -42,5 +42,14 @@ export function addSkillsLibrary(stack: CoreStack, files: s3.IBucket) {
     },
   });
   seed.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:PutObject"], resources: [files.arnForObjects("skills/*")] }));
+  // The seed only reads and writes library items: the catalog's partition, the global name guards and each skill's
+  // own partition. The Null condition stops a request without a key from passing ForAllValues trivially.
+  seed.addToRolePolicy(new iam.PolicyStatement({
+    actions: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"],
+    resources: [stack.table.tableArn],
+    conditions: {
+      "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["GLOBALSKILLS", "GLOBALSKILL#*", "SKILL#*"] }, Null: { "dynamodb:LeadingKeys": "false" },
+    },
+  }));
   new CfnOutput(stack, "SkillsSeedFnName", { value: seed.functionName });
 }

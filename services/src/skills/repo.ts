@@ -31,6 +31,8 @@ const pin = {
 
 const taken = (name: string) => new Conflict(`${name} is already a skill in this room.`);
 const changed = (name: string) => new Conflict(`${name} just changed; try again.`);
+const roomFull = () => new Conflict(`A room has at most ${SKILL_LIMITS.perRoom} skills.`);
+const newer = (name: string) => new Conflict(`Someone saved a newer version of ${name}. Reload to see it.`);
 
 /** The caller's role, when it lets them change the room's skills. */
 export async function requireManager(roomId: string, user: User) {
@@ -47,8 +49,15 @@ function folder(files: Record<string, string>) {
 const note = (roomId: string, user: User, detail: string) =>
   auditRepo().record(roomId, { at: new Date().toISOString(), actor: user.username, kind: "skill", detail });
 
-/** Objects a failed write left behind; nothing points at them, so losing this cleanup only costs storage. */
+/** Objects of a deleted skill; nothing points at them any more, so losing this cleanup only costs storage. */
 const discard = (keys: string[]) => bestEffort("deleting unused skill files", () => deleteObjects(keys));
+
+/**
+ * A save that lost a race after writing its files leaves them under a prefix nothing points at. They are logged, not
+ * deleted: the run Lambda saves approved drafts, and it may not delete skill files. Every refusal that doesn't need a
+ * race is checked before any file is written, so this is rare.
+ */
+const unused = (skillId: string, n: number) => console.error("skill files left unused by a save that lost a race", skillObjectKey(skillId, n, ""));
 
 /**
  * Room skills, in the single table: each skill's META and immutable versions in its own partition, and the room's
@@ -153,7 +162,7 @@ export function skillsRepo() {
         ...also,
       ]);
     } catch (e) {
-      if (failedAt(e, 0)) throw new Conflict(`A room has at most ${SKILL_LIMITS.perRoom} skills.`);
+      if (failedAt(e, 0)) throw roomFull();
       if (failedAt(e, 1)) throw nameTaken;
       const failed = also.findIndex((_, i) => failedAt(e, i + 2));
       if (alsoFailed && failed >= 0) throw alsoFailed(failed);
@@ -205,6 +214,8 @@ export function skillsRepo() {
       const { name, description, requires } = skill;
       if (RESERVED.has(name)) throw new ValidationError(`${name} is a reserved name; pick another.`);
       if (await roomItem(roomId, name)) throw taken(name);
+      const { Item: room } = await db.send(new GetCommand({ TableName, Key: roomMetaKey(roomId), ConsistentRead: true }));
+      if (((room?.skillCount as number | undefined) ?? 0) >= SKILL_LIMITS.perRoom) throw roomFull();
       const skillId = randomUUID();
       const createdAt = new Date().toISOString();
       const createdBy = by.createdBy ?? user.username;
@@ -221,7 +232,7 @@ export function skillsRepo() {
           { Put: { TableName, Item: { ...skillVersionKey(skillId, 1), ...first } } },
         ], taken(name));
       } catch (e) {
-        await discard(manifest.map((f) => keyOf(f.path)));
+        unused(skillId, 1);
         throw e;
       }
       await note(roomId, user, `created skill ${name}`);
@@ -231,14 +242,21 @@ export function skillsRepo() {
     /**
      * The number is reserved first with an atomic counter, then the files are written under it, then the version is
      * committed only if no newer one was committed meanwhile. Two saves at once never write the same prefix, and the
-     * slower one is refused rather than silently replacing what the other just saved.
+     * slower one is refused rather than silently replacing what the other just saved. `base` is the version an editor
+     * started from: a save on top of an older one than the latest is refused, so nobody's version is lost unseen.
      */
-    async saveVersion(user: User, roomId: string, name: string, files: Record<string, string>, by: Authorship = {}): Promise<SkillVersion> {
+    async saveVersion(
+      user: User, roomId: string, name: string, files: Record<string, string>, by: Authorship = {}, base?: number,
+    ): Promise<SkillVersion> {
       await requireManager(roomId, user);
       const item = await found(roomId, name);
       if (item.source !== "room") throw new ValidationError("An installed skill changes only by updating it from the library.");
       const { text, skill, manifest } = folder(files);
       if (skill.name !== name) throw new ValidationError(`SKILL.md must keep name: ${name}; a skill's name can't change.`);
+      if (base !== undefined) {
+        const { Item: meta } = await db.send(new GetCommand({ TableName, Key: skillMetaKey(item.skillId), ConsistentRead: true }));
+        if (meta?.latest !== base) throw newer(name);
+      }
       const { Attributes } = await db.send(new UpdateCommand({
         TableName, Key: skillMetaKey(item.skillId), UpdateExpression: "ADD reserved :one",
         ConditionExpression: "attribute_exists(pk) AND attribute_not_exists(deleted)", ExpressionAttributeValues: { ":one": 1 },
@@ -258,7 +276,10 @@ export function skillsRepo() {
           {
             Update: {
               TableName, Key: skillMetaKey(item.skillId), UpdateExpression: "SET latest = :v, description = :description, requires = :requires",
-              ConditionExpression: "latest < :v", ExpressionAttributeValues: { ":v": n, ":description": skill.description, ":requires": skill.requires },
+              ConditionExpression: base === undefined ? "latest < :v" : "latest < :v AND latest = :base",
+              ExpressionAttributeValues: {
+                ":v": n, ":description": skill.description, ":requires": skill.requires, ...(base !== undefined && { ":base": base }),
+              },
             },
           },
           {
@@ -269,7 +290,8 @@ export function skillsRepo() {
           },
         ]);
       } catch (e) {
-        await discard(manifest.map((f) => keyOf(f.path)));
+        unused(item.skillId, n);
+        if (base !== undefined && failedAt(e, 1)) throw newer(name);
         if (conditionFailed(e)) throw changed(name);
         throw e;
       }

@@ -95,7 +95,7 @@ describe("once approved", () => {
     expect(await SKILL_SAVE.check!(pinned, approved)).toBeNull();
     expect(await SKILL_SAVE.run(pinned, approved)).toEqual({ ok: true, output: "Saved pr-review v3." });
     expect(fake.agentDraftTexts).toHaveBeenCalledWith("d1", manifest);
-    expect(fake.saveVersion).toHaveBeenCalledWith(bea, "R", "pr-review", files, { createdBy: "@scout", approvedBy: "bea" });
+    expect(fake.saveVersion).toHaveBeenCalledWith(bea, "R", "pr-review", files, { createdBy: "@scout", approvedBy: "bea" }, 2);
     expect(fake.dropAgentDraft).toHaveBeenCalledWith("d1");
   });
 

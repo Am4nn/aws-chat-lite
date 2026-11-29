@@ -68,7 +68,7 @@ export async function handler(event: Event): Promise<APIGatewayProxyStructuredRe
         return json(200, { text });
       }
       case "PUT /rooms/{roomId}/skills/{name}":
-        return json(200, { version: await skills.saveVersion(user, roomId, name, fileMap(body.files)) });
+        return json(200, { version: await skills.saveVersion(user, roomId, name, fileMap(body.files), {}, versionNumber(body.base)) });
       case "PUT /rooms/{roomId}/skills/{name}/agents":
         await skills.setAgents(user, roomId, name, agentIds(body.agentIds));
         return { statusCode: 204 };
