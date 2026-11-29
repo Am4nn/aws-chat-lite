@@ -8,6 +8,7 @@ vi.mock("./storage.js", async (real) => ({
   ...await real<typeof import("./storage.js")>(),
   putFiles: async (keyOf: (path: string) => string, files: Record<string, string>) => void stored.puts.push(...Object.keys(files).map(keyOf)),
   findText: async () => "---\nname: pr-review\ndescription: The old way\n---\n",
+  findBytes: async (key: string) => (key.endsWith("gone.md") ? null : new TextEncoder().encode(key)),
 }));
 vi.mock("../workspace/storage.js", () => ({ deleteObjects: async (keys: string[]) => void stored.deletes.push(...keys) }));
 vi.mock("../audit/repo.js", () => ({ auditRepo: () => ({ record: async () => ({}) }) }));
@@ -27,16 +28,18 @@ const agent = (agentId: string, skills?: string[]) => ({
   pk: "ROOM#r", sk: `AGENT#${agentId}`, agentId, name: agentId, builtIn: false, ...(skills && { skills: new Set(skills) }),
 });
 
-type Fake = { role?: string; agents?: Record<string, unknown>[]; reserved?: number; cancelAt?: number; source?: string };
+type Fake = {
+  role?: string; agents?: Record<string, unknown>[]; reserved?: number; cancelAt?: number; source?: string; files?: { path: string }[];
+};
 
 /** Room `r`, where the caller has `role` and `pr-review` (s1) is at v2; a transaction fails at item `cancelAt`. */
-function fakeTable({ role = "admin", agents = [agent("scout")], reserved = 3, cancelAt, source = "room" }: Fake = {}) {
+function fakeTable({ role = "admin", agents = [agent("scout")], reserved = 3, cancelAt, source = "room", files = [] }: Fake = {}) {
   return vi.spyOn(docClient(), "send").mockImplementation((async (c: unknown) => {
     if (c instanceof GetCommand) {
       const { sk } = c.input.Key as { sk: string };
       if (sk.startsWith("MEMBER#")) return { Item: { role } };
       if (sk === "SKILL#pr-review") return { Item: { ...roomSkill, source } };
-      if (sk === "VER#000001") return { Item: { skillId: "s1", version: 1, files: [] } };
+      if (sk === "VER#000001") return { Item: { skillId: "s1", version: 1, files } };
       if (sk === "META") return { Item: { skillId: "s1", latest: 2 } };
       return {};
     }
@@ -134,6 +137,15 @@ describe("skills repo", () => {
     const revoke = calls.findIndex((c) => c instanceof UpdateCommand && c.input.UpdateExpression === "DELETE skills :name");
     expect(revoke).toBeGreaterThan(-1);
     expect(revoke).toBeLessThan(calls.findIndex((c) => c instanceof TransactWriteCommand));
+  });
+
+  it("reads a version's files for the sandbox, skipping one deleted meanwhile with a log line", async () => {
+    fakeTable({ files: [{ path: "SKILL.md" }, { path: "docs/gone.md" }] });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const files = await skillsRepo().versionBytes("s1", 1);
+    expect(files.map((f) => f.path)).toEqual(["SKILL.md"]);
+    expect(new TextDecoder().decode(files[0]!.bytes)).toBe("skills/s1/v1/SKILL.md");
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("missing"), "skills/s1/v1/docs/gone.md");
   });
 
   it("rolls back by pinning an older version and taking its description", async () => {

@@ -12,7 +12,7 @@ import { requireMember } from "../rooms/membership.js";
 import type { Agent, ToolKind } from "../threads/types.js";
 import { deleteObjects } from "../workspace/storage.js";
 import { parseSkillMd, skillFile, skillObjectKey, SKILL_LIMITS, validateTree, type RoomSkill, type SkillMeta, type SkillVersion } from "./model.js";
-import { findText, putFiles } from "./storage.js";
+import { findBytes, findText, putFiles } from "./storage.js";
 
 /** A room's pointer to a skill: the version it uses, with that version's description so a listing needs no file read. */
 type RoomSkillItem = Pick<RoomSkill, "name" | "skillId" | "source" | "pinned" | "description" | "requires" | "private">;
@@ -261,6 +261,20 @@ export function skillsRepo() {
     readFile: (skillId: string, n: number, path: string) => findText(skillObjectKey(skillId, n, path)),
 
     versionFiles: async (skillId: string, n: number) => (await version(skillId, n))?.files ?? [],
+
+    /**
+     * A version's files with their bytes, one skill at a time in memory (5 MB at most). A file can go missing while a
+     * run uses the version (its skill was deleted); it is left out and logged, so the rest still reach the sandbox.
+     */
+    async versionBytes(skillId: string, n: number): Promise<{ path: string; bytes: Uint8Array }[]> {
+      const files = (await version(skillId, n))?.files ?? [];
+      const read = await Promise.all(files.map(async (f) => ({ path: f.path, bytes: await findBytes(skillObjectKey(skillId, n, f.path)) })));
+      return read.flatMap(({ path, bytes }) => {
+        if (bytes) return [{ path, bytes }];
+        console.error("a skill file is missing", skillObjectKey(skillId, n, path));
+        return [];
+      });
+    },
 
     /** Writes only the agents whose switch moved. */
     async setAgents(user: User, roomId: string, name: string, agentIds: string[]): Promise<void> {

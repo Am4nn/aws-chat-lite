@@ -8,7 +8,6 @@ import { roomMetaKey } from "../lib/keys.js";
 import { broadcastToRoom } from "../live/broadcast.js";
 import type { Run } from "../runs/repo.js";
 import { sandbox } from "../sandbox/index.js";
-import { skillObjectKey } from "../skills/model.js";
 import { skillsRepo } from "../skills/repo.js";
 import { LANGUAGES, MAX_TIMEOUT_SEC, SandboxGone, type ExecResult, type Language, type Sandbox, type WorkspaceFile } from "../sandbox/sandbox.js";
 import { LIST_CODE, parseListing, removeCode, type Listing } from "../sandbox/scripts.js";
@@ -122,15 +121,9 @@ export function sessionStore() {
   };
 }
 
-/** One skill at a time is read into memory, and a skill is 5 MB at most. */
-async function skillFiles(skillId: string, version: number): Promise<WorkspaceFile[]> {
-  const files = await skillsRepo().versionFiles(skillId, version);
-  return Promise.all(files.map(async (f) => ({ path: f.path, bytes: await getBytes(skillObjectKey(skillId, version, f.path)) })));
-}
-
 const defaultDeps = (): SandboxDeps => ({
   sandbox, sessions: sessionStore(), files: workspaceRepo(), storage: { getBytes, putBytes, deleteObjects }, notify: broadcastToRoom,
-  skills: skillFiles,
+  skills: (skillId, version) => skillsRepo().versionBytes(skillId, version),
 });
 
 function parseCall(input: unknown): SandboxCall | null {
