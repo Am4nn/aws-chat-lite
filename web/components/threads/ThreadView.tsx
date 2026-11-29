@@ -9,7 +9,7 @@ import { useModelPick } from "@/lib/client/ModelsProvider";
 import { groupThread, isLive } from "@/lib/client/threads";
 import { useThreads } from "@/lib/client/ThreadsProvider";
 import { keyOf, newestSeq } from "@/lib/client/timeline";
-import type { Me, Member, Message, ThreadSummary } from "@/lib/types";
+import { isAdmin, type Me, type Member, type Message, type ThreadSummary } from "@/lib/types";
 import { useToast } from "@/components/overlays/Toast";
 import { ArchivedNotice } from "@/components/chat/ArchivedNotice";
 import { Composer } from "@/components/chat/Composer";
@@ -38,6 +38,8 @@ export function ThreadView({ roomId, initialThread, me, members, archived, initi
   const toast = useToast();
   const reduced = useReducedMotion();
   const uploads = useUploads(roomId);
+  const myRole = members.find((m) => m.userId === me.userId)?.role;
+  const canReviewSkills = !archived && !!myRole && isAdmin(myRole);
   const thread = useThreads().byId(initialThread.threadId) ?? initialThread;
   const threadId = thread.threadId;
   // Waiting on an approval is still live: a message steers the run, and Stop ends it.
@@ -78,7 +80,7 @@ export function ThreadView({ roomId, initialThread, me, members, archived, initi
   const runBlock = (runId: string, answer: Message | undefined, steers: Message[], isLast: boolean) => (
     <RunBlock
       key={`run:${runId}`} roomId={roomId} runId={runId} agent={agent} answer={answer} steers={steers} pending={isLast && steering ? timeline.pending : []}
-      active={running && runId === thread.runId} meName={me.username} members={members} onRetry={retry} onDiscard={discard}
+      active={running && runId === thread.runId} meName={me.username} canReviewSkills={canReviewSkills} members={members} onRetry={retry} onDiscard={discard}
     />
   );
   // One flat, keyed list: a message keeps its row from sending, to stored, to starting a run.
