@@ -41,7 +41,7 @@ export const missingTools = (requires: ToolKind[], tools: ToolKind[]) => require
  * loses nothing; storage can be full or blocked (a private window), and a lost draft isn't worth an error.
  * `base` is the version the edits started from (0 for a new skill).
  */
-export type SkillEditDraft = Tree & { base: number };
+type SkillEditDraft = Tree & { base: number };
 
 const draftKey = (roomId: string, name: string | undefined) => `skill-draft:${roomId}:${name ?? "new"}`;
 
