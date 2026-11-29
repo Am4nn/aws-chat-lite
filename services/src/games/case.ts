@@ -62,7 +62,9 @@ export function validateCase(c: CaseFile): string[] {
   }
   for (const clue of c.clues) {
     const by = clue.unlockedBy;
+    if (clue.foundAt && !c.locations.some((l) => l.id === clue.foundAt)) errors.push(`clue ${clue.id}: unknown location ${clue.foundAt}`);
     if (by && "present" in by) knownClue(`clue ${clue.id}`, by.present);
+    if (by && "present" in by && !c.residents.some((r) => r.id === by.to)) errors.push(`clue ${clue.id}: unknown resident ${by.to}`);
     if (by && "claimBroken" in by && !claims.some((k) => k.id === by.claimBroken)) {
       errors.push(`clue ${clue.id}: unknown claim ${by.claimBroken}`);
     }

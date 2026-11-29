@@ -9,6 +9,7 @@ const UNPROVEN_MINUTES = 60;
 const WRONG_MINUTES = 120;
 const MAX_TEXT = 200;
 const MAX_ATTACHED = 3;
+const CLOSED_AT_MIDNIGHT = "Midnight. The case is closed.";
 
 export type PlayState = {
   caseId: string;
@@ -58,12 +59,14 @@ export function applyAction(c: CaseFile, s: PlayState, a: Action): { state: Play
   if (s.status !== "open") throw new ValidationError("This case is closed.");
   const state = structuredClone(s);
   const { minutes, effect } = act(c, state, a);
-  // Nothing happens past midnight, so an action that doesn't fit before it closes the case instead of running.
-  if (s.clock + minutes > MIDNIGHT) {
-    return { state: { ...structuredClone(s), clock: MIDNIGHT, status: "closed" }, effect: { note: "Midnight. The case is closed." } };
+  // Nothing happens past midnight, so an action that doesn't fit before it closes the case instead of running. An
+  // accusation is the exception: its verdict is already given, and the case card shows it.
+  if (s.clock + minutes > MIDNIGHT && a.kind !== "accuse") {
+    return { state: { ...structuredClone(s), clock: MIDNIGHT, status: "closed" }, effect: { note: CLOSED_AT_MIDNIGHT } };
   }
-  state.clock += minutes;
-  return { state, effect };
+  state.clock = Math.min(state.clock + minutes, MIDNIGHT);
+  if (state.clock < MIDNIGHT || state.status !== "open") return { state, effect };
+  return { state: { ...state, status: "closed" }, effect: { ...effect, note: CLOSED_AT_MIDNIGHT } };
 }
 
 function act(c: CaseFile, s: PlayState, a: Action): Outcome {

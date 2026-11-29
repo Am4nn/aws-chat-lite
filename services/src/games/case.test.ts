@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateCase, type CaseFile } from "./case.js";
+import { validateCase, type CaseFile, type Clue } from "./case.js";
 import { tuesdayTakings } from "./cases/tuesday-takings.js";
 
 /** A copy of the Tuesday Takings with one thing broken. */
@@ -42,6 +42,13 @@ describe("validateCase rejects", () => {
     expect(validateCase(broken((c) => (c.proofSets = [])))).toContain("nothing proves the culprit");
     const selfLink = broken((c) => (c.links.find((l) => l.id === "d-banding")!.clues = ["wrappers", "wrappers"]));
     expect(validateCase(selfLink)).toContain("proof set 1: d-banding can't be made");
+  });
+
+  it("an unlock for someone who isn't a resident, and a clue somewhere that isn't a location", () => {
+    const strangerUnlock = broken((c) => (c.clues.find((k) => k.id === "banding")!.unlockedBy = { present: "drawer", to: "bob" as CaseFile["culprit"] }));
+    expect(validateCase(strangerUnlock)).toContain("clue banding: unknown resident bob");
+    const nowhere = broken((c) => (c.clues.find((k) => k.id === "hook")!.foundAt = "church" as Clue["foundAt"]));
+    expect(validateCase(nowhere)).toContain("clue hook: unknown location church");
   });
 
   it("a lie nothing breaks", () => {

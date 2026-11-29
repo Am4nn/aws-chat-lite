@@ -57,13 +57,12 @@ describe("ask", () => {
     expect(effect.speak).toEqual({ to: "mara" });
   });
 
-  it("refuses 201 characters, an empty question or an unknown resident, and charges nothing", () => {
+  it("takes up to 200 characters, and refuses 201, an empty question or an unknown resident", () => {
     const s = newPlay(c);
     expect(() => last(s, ask("mara", "x".repeat(201)))).toThrow(ValidationError);
     expect(() => last(s, ask("mara", "   "))).toThrow(ValidationError);
     expect(() => last(s, ask("bob" as ResidentId))).toThrow(ValidationError);
-    expect(s.clock).toBe(1080);
-    expect(last(s, ask("mara", "x".repeat(200))).state.clock).toBe(1090);
+    expect(last(s, ask("mara", "x".repeat(200))).state.transcript.mara).toEqual([{ from: "you", text: "x".repeat(200) }]);
   });
 });
 
@@ -182,11 +181,21 @@ describe("clock", () => {
     expect(effect.speak).toBeUndefined();
   });
 
-  it("the last question of the evening lands exactly on midnight", () => {
+  it("the last question of the evening is answered, then the case closes at midnight", () => {
     const { state, effect } = last({ ...newPlay(c), clock: 1430 }, ask("mara"));
     expect(state.clock).toBe(1440);
-    expect(state.status).toBe("open");
+    expect(state.status).toBe("closed");
     expect(effect.speak).toEqual({ to: "mara" });
+  });
+
+  it("an accusation that runs past midnight is still recorded before the case closes", () => {
+    const late = { ...play(...fullProof), clock: 1400 };
+    const wrong = last(late, { kind: "accuse", who: "theo", deductions: ["d-pell-lied"] }).state;
+    expect(wrong.accusations).toEqual([{ who: "theo", deductions: ["d-pell-lied"], result: "wrong" }]);
+    expect(wrong).toMatchObject({ clock: 1440, status: "closed" });
+    const unproven = last(late, { kind: "accuse", who: "pell", deductions: ["d-banding"] }).state;
+    expect(unproven.accusations.at(-1)?.result).toBe("unproven");
+    expect(unproven).toMatchObject({ clock: 1440, status: "closed" });
   });
 
   it("a closed or solved play refuses every action", () => {
