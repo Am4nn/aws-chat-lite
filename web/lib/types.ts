@@ -1,6 +1,7 @@
 export type Role = "owner" | "admin" | "member";
 
-export type Me = { userId: string; username: string; isCreator: boolean };
+/** `isAdmin`: in the app's `admins` group, which curates the global skill library. */
+export type Me = { userId: string; username: string; isCreator: boolean; isAdmin: boolean };
 
 /** `mentions`: how many times I was mentioned there since I last read, across its chats. */
 export type RoomSummary = { roomId: string; name: string; role: Role; mentions: number };
@@ -209,7 +210,26 @@ export type RoomSkill = {
   name: string; skillId: string; source: "room" | "global"; pinned: number; latest: number;
   description: string; requires: ToolKind[]; agents: string[];
 };
+export type SkillVersionInfo = { version: number; createdBy: string; createdAt: string };
 /** One skill's page: its versions, and the files of the version asked for (the pinned one by default). */
-export type SkillDetail = { skill: RoomSkill; versions: { version: number; createdBy: string; createdAt: string }[]; files: SkillFile[] };
-/** An uploaded skill waiting for an owner or admin to look through it. */
+export type SkillDetail = { skill: RoomSkill; versions: SkillVersionInfo[]; files: SkillFile[] };
+/** A skill folder waiting for an owner or admin to look through it: an uploaded zip or a GitHub import. */
 export type SkillDraft = { draftId: string; files: SkillFile[]; name: string; description: string };
+
+// The global skill library.
+export type SkillMeta = {
+  skillId: string; name: string; description: string; requires: ToolKind[]; scope: "room" | "global";
+  roomId?: string; latest: number; createdBy: string; createdAt: string; deprecated?: boolean;
+};
+export type LibrarySkill = SkillMeta & { versions: SkillVersionInfo[] };
+/** One library skill at one version: its files, with every version it has. */
+export type LibrarySkillDetail = { skill: SkillMeta; versions: SkillVersionInfo[]; files: SkillFile[] };
+export type SkillDiffFile = { path: string; change: "added" | "removed" | "changed"; before?: string; after?: string };
+/**
+ * A room skill version sent to the library, waiting for an admin. `globalLatest` is set when it is a new version of a
+ * global skill this room published before; without it, a catalog skill of the same name is a clash to rename.
+ */
+export type PublishRequest = {
+  requestId: string; roomId: string; skillId: string; name: string; description: string; version: number;
+  by: string; createdAt: string; files: SkillFile[]; globalLatest?: number;
+};
