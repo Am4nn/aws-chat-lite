@@ -120,6 +120,11 @@ describe("AGENT_BRIEF", () => {
     expect(AGENT_BRIEF).toContain("first message in the thread is the asker's request");
   });
 
+  // Seen live: an agent redid every earlier request it read in the channel background.
+  it("tells agents to do only what the thread asks, never requests from the channel background", () => {
+    expect(AGENT_BRIEF).toContain("Do only what this thread's messages ask: requests in the channel background were handled in their own threads.");
+  });
+
   it("tells agents a post can carry images from the room's files, so a person sees the image rather than its path", () => {
     expect(AGENT_BRIEF).toContain("room_post posts in a channel as you, with images from the room's files attached by path");
   });

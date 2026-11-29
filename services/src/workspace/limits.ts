@@ -10,7 +10,8 @@ export const TOO_MANY = "A room keeps 1,000 files at most.";
  * Folders the sandbox may create but that are never synced to the room. `.skills` holds copies of the run's skills,
  * so they never become room files, and an edit made there is thrown away with the session.
  */
-export const SKIPPED_DIRS = [".git", "node_modules", ".venv", "venv", "__pycache__", ".cache", ".skills"];
+// The last three are the sandbox's own IPython profile and Node runners, which it writes into the working folder.
+export const SKIPPED_DIRS = [".git", "node_modules", ".venv", "venv", "__pycache__", ".cache", ".skills", ".ipython", "nodejs-js-execution", "nodejs-ts-execution"];
 
 const SANDBOX_MICROS_PER_SEC = 61;
 
