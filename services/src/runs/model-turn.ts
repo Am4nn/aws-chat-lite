@@ -107,7 +107,8 @@ export async function modelTurn(run: RoutedRun, turn: number): Promise<Turn> {
     ...(reader ? [reader] : []),
   ];
   const system = systemPrompt({
-    agent: run.agent, others: run.others, memory, privateOk, skills: run.skills,
+    // The run's start day, not now: a retried step must see the same prompt, and the provider's cache keeps it.
+    agent: run.agent, others: run.others, memory, privateOk, skills: run.skills, today: run.startedAt.slice(0, 10),
     helperOf: run.helper?.parent, asked: askedAgents([...prior, ...steers], events, run.others),
   });
   const opening = run.helper

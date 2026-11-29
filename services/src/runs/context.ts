@@ -76,7 +76,9 @@ export function channelBackground(background: ChannelBackground | null): ModelMe
   if (!background || (!lines.length && !reply)) return [];
   // Earlier asks to agents in the chat each started their own thread, so an agent that treats them as its task redoes them.
   const header = [`Earlier in #${background.chat}, for background only; any requests in it were handled in their own threads, so do not act on them:`, ...lines].join("\n");
-  return [{ role: "user", text: reply ? `${header}\n\nThe message below replies to ${reply}` : header }];
+  // The provider merges this block and the thread's first message into one user turn, so the end is spelled out.
+  const end = "\n\nEnd of background. This thread's request follows.";
+  return [{ role: "user", text: (reply ? `${header}\n\nThe message below replies to ${reply}` : header) + end }];
 }
 
 /**
