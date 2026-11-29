@@ -27,7 +27,7 @@ export type ToolEnv = {
 
 export type Tool = {
   spec: ToolSpec;
-  kind: "github" | "mcp" | "memory" | "web" | "room_read" | "room_post" | "room_agents";
+  kind: "github" | "mcp" | "memory" | "web" | "room_read" | "room_post" | "room_agents" | "skills";
   write: boolean;
   /** Deletes something, so it asks first in every approval mode. */
   destructive?: boolean;

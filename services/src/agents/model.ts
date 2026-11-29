@@ -11,7 +11,7 @@ const NAME = /^[a-z][a-z0-9-]{1,31}$/;
 /** Mentions already give these a meaning: the built-in agent, the whole room and the scheduled messages' author. */
 const RESERVED = new Set(["agent", "everyone", "schedule"]);
 const BASE_KINDS: ToolKind[] = ["github", "images", "mcp", "sandbox", "web"];
-export const ROOM_KINDS: ToolKind[] = ["room_agents", "room_post", "room_read"];
+export const ROOM_KINDS: ToolKind[] = ["room_agents", "room_post", "room_read", "skills"];
 export const KINDS: ToolKind[] = [...BASE_KINDS, ...ROOM_KINDS].sort();
 
 /**

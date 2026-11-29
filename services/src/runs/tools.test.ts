@@ -251,6 +251,11 @@ describe("asksFirst", () => {
     },
   );
 
+  it("always asks before an agent drafts a skill, on any thread, since a skill becomes other agents' prompt", () => {
+    const save = { spec: { name: "skill_save" } as ToolSpec, kind: "skills", write: true } as const;
+    for (const rules of [ask, auto, bypass]) for (const taint of [[], ["room"], ["github"]] as const) expect(asksFirst(save, [...taint], rules)).toBe(true);
+  });
+
   it("runs everything in Bypass but the floor", () => {
     expect(asksFirst(tool("github_comment"), [], bypass)).toBe(false);
     expect(asksFirst(tool("web_fetch"), ["github"], bypass)).toBe(false);
