@@ -50,3 +50,24 @@ Anthropic's Skills API, OpenAI's Codex skills and AWS AgentCore's registry conve
 `SKILL.md`, a registry of immutable versions, loading in layers (names and descriptions in the prompt, the body on
 demand, scripts only in a sandbox), review before publishing, and tool permissions checked on every call, never granted
 by a skill. chat-lite follows that shape at the scale of a team room.
+
+## Agent-made skills
+An agent with the **Draft skills** switch (off by default, like the room tools) gets `skill_save`: it hands in a whole
+skill folder, a new skill or the next version of one it was granted, and a note on what changed.
+- **Always asks, whatever the mode.** A skill becomes the prompt of every agent granted it, so `asksFirst` puts
+  `skill_save` on the hard floor next to deletes. Bypass doesn't skip it.
+- **Only owners and admins approve.** The approval item carries `managersOnly`, set from the tool, and `decide` checks
+  the member's role before the conditional write. Any member may still deny. The card is the same approval flow as
+  every other write: the durable run waits on a callback, and the decision wakes it.
+- **The card shows the draft, not the model's input.** The gate checks the folder by the same rules as an upload, then
+  stores it as a draft (`SKILLDRAFT#<id>`, `source: "agent"`, files under `skill-drafts/`). The pinned input that runs
+  once approved is the draft's id, its manifest and the version it builds on; the card reads each file from the draft.
+  The approved call saves that draft through the same repo methods a member uses, by the agent and approved by the
+  member. If someone saved a newer version while the card waited, the save is refused instead of quietly replacing it.
+- **Private stays private.** A draft made in a thread holding private content is marked private, and so is its version:
+  models kept from private content never get it in a listing or through `skill_read`.
+- **Granting stays a person's choice.** A new skill reaches no agent until an owner or admin grants it. `agent_create`
+  and `agent_edit` may list skills, but only room skills the calling agent was granted itself, the same "never more
+  than yourself" rule as tool kinds and delegates. A `delegate` helper uses its own agent's grants.
+- **IAM.** The run Lambda gains Put on `skill-drafts/*` and `skills/*`, Get on drafts: a version goes under a new
+  prefix, so nothing already written is changed.
