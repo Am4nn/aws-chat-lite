@@ -74,7 +74,7 @@ export const tuesdayTakings: CaseFile = {
       persona:
         "Ines Marlow has run the post office for twenty years. Brisk, proud and tidy to a fault, with the neatest handwriting in town. The theft feels like a personal insult, and she is short with anyone who hints she was careless.",
       knows: [
-        'On Tuesday at 19:30 you counted the day\'s takings, 42 crowns, banded them in the post office\'s own paper bands printed "Hollow Creek Post", and put them in the tin in the counter drawer.',
+        'On Tuesday at 19:30 you counted the day\'s takings, 42 crowns, wrapped them in the post office\'s own paper bands printed "Hollow Creek Post", and put them in the tin in the counter drawer.',
         "You locked the front door at 19:30 and spent the evening at home with your sister. The drawer has no lock of its own; the front door is the lock.",
         "Only two keys open the post office: yours, which never leaves your ring, and the spare at Mara's clock shop.",
         "At eight this morning the drawer was shut, with no marks on it, and the tin was gone.",
