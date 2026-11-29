@@ -1,20 +1,19 @@
 import type { CaseFile } from "../case.js";
 
-/*
- * What really happened on Tuesday night:
- * 19:30  Ines bands 42 crowns in Hollow Creek Post wrappers, puts the tin in the counter drawer and locks up.
- * 21:58  Theo, ashamed of an unpaid 6-crown parcel debt, starts texting Mara for the post office's spare key.
- * 22:10  He takes it himself from the hook by Mara's back door, texts her at 22:14 and deletes it at once.
- * 22:17  In the post office he rubs his line out of the ledger and writes "no entries" over it.
- * 22:35  He leaves the door on the latch and hangs the key back on the wrong hook.
- * 22:40  Old Pell, on his round, finds the door open and takes the tin.
- * 22:45  Pell burns the wrappers in his brazier and writes "P.O. locked ✓ 22:45" in his round book.
- */
 export const tuesdayTakings: CaseFile = {
   id: "tuesday-takings",
   title: "The Tuesday Takings",
   intro:
     "Wednesday evening in Hollow Creek. Last night the post office takings vanished from the counter drawer: Ines locked up at half past seven, and at eight this morning the tin was gone. Someone also rubbed out a line in the parcel ledger. You're the new constable, and the town wants an answer before the clock strikes midnight.",
+  timeline: [
+    "19:30  Ines bands 42 crowns in Hollow Creek Post wrappers, puts the tin in the counter drawer and locks up.",
+    "21:58  Theo, ashamed of an unpaid 6-crown parcel debt, starts texting Mara for the post office's spare key.",
+    "22:10  He takes it himself from the hook by Mara's back door, texts her at 22:14 and deletes it at once.",
+    '22:17  In the post office he rubs his line out of the ledger and writes "no entries" over it.',
+    "22:35  He leaves the door on the latch and hangs the key back on the wrong hook.",
+    "22:40  Old Pell, on his round, finds the door open and takes the tin.",
+    '22:45  Pell burns the wrappers in his brazier and writes "P.O. locked ✓ 22:45" in his round book.',
+  ].join("\n"),
   locations: [
     { id: "clockshop", name: "Mara's Clock Shop" },
     { id: "lantern", name: "The Lantern" },

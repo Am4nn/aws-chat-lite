@@ -13,7 +13,7 @@ export type Clue = {
   unlockedBy?: { present: ClueId; to: ResidentId } | { claimBroken: string };
 };
 
-export type Claim = { id: string; text: string; isLie: boolean; brokenBy: ClueId[] };
+type Claim ={ id: string; text: string; isLie: boolean; brokenBy: ClueId[] };
 
 export type Resident = {
   id: ResidentId;
@@ -34,6 +34,8 @@ export type CaseFile = {
   id: string;
   title: string;
   intro: string;
+  /** What really happened, one line per moment, shown on the case card once the case ends. */
+  timeline: string;
   locations: { id: LocationId; name: string }[];
   residents: Resident[];
   clues: Clue[];
