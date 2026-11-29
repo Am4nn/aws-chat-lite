@@ -75,6 +75,7 @@ function heldBack(tool: Gated, settled: Approval | undefined, seen: TaintSource[
 function writtenTo(tool: Tool, name: string): string {
   if (tool.kind === "mcp") return mcpServerOf(name);
   if (tool.kind === "room_agents") return "the room's agents";
+  if (tool.kind === "skills") return "the room's skills";
   return tool.kind === "room_post" ? "the chat" : "GitHub";
 }
 

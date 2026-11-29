@@ -30,3 +30,5 @@ export const agentNameCountKey = (name: string) => ({ pk: `AGENTNAME#${name}`, s
 export const usernameKey = (username: string) => ({ pk: `USERNAME#${username.toLowerCase()}`, sk: "META" });
 
 export const runKey = (runId: string) => ({ pk: `RUN#${runId}`, sk: "META" });
+
+export const skillDraftKey = (draftId: string) => ({ pk: `SKILLDRAFT#${draftId}`, sk: "META" });

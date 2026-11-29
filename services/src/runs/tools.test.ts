@@ -138,6 +138,12 @@ describe("toolsFor", () => {
       .toEqual(expect.arrayContaining(["room_list", "room_read", "room_search", "room_members"]));
   });
 
+  it("offers skill_save only to an agent with the skills kind, on any model, since it returns no room content", () => {
+    const room = { ...noMcp, github: false };
+    expect(toolsFor("claude-sonnet-5-5", "anthropic", room, ["web", "room_agents"]).map((t) => t.name)).not.toContain("skill_save");
+    expect(toolsFor("deepseek-flash", "deepseek", room, ["skills"]).map((t) => t.name)).toEqual([...memory, "skill_save"]);
+  });
+
   it("never runs a call to a kind its agent may not use, even one the model names", () => {
     expect(mayRun("claude-sonnet-5-5", "anthropic", "sandbox_run", noMcp, ["web"])).toBe(false);
     expect(mayRun("claude-sonnet-5-5", "anthropic", "github_comment", noMcp, ["web"])).toBe(false);

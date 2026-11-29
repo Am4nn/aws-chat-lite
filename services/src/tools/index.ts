@@ -9,6 +9,7 @@ import { toolKeys } from "./keys.js";
 import { AGENT_TOOLS } from "./room/agents.js";
 import { ROOM_POST } from "./room/post.js";
 import { ROOM_READ_TOOLS } from "./room/read.js";
+import { SKILL_SAVE } from "./skills/save.js";
 import type { Tool, ToolEnv } from "./types.js";
 import { fetchPage, webFetch } from "./web/fetch.js";
 import { webSearch } from "./web/search.js";
@@ -16,7 +17,7 @@ import { webSearch } from "./web/search.js";
 const WEB_TOOLS = [webSearch, webFetch];
 const ALL_TOOLS = [...WEB_TOOLS, ...GITHUB_TOOLS];
 const MEMORY_TOOLS = memoryTools();
-const ROOM_WRITE_TOOLS = [ROOM_POST, ...AGENT_TOOLS];
+const ROOM_WRITE_TOOLS = [ROOM_POST, ...AGENT_TOOLS, SKILL_SAVE];
 
 /** The room's remote MCP servers, with the room they belong to, since a call goes out on that room's sign-in. */
 export type RoomMcp = { roomId: string; mcp: McpConnection[] };

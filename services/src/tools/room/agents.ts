@@ -1,9 +1,9 @@
 import { requireOffered } from "../../agents/kinds.js";
 import { KINDS, agentModel, agentName, canAgentEdit, grantRefusal, instructionsText, toolKinds } from "../../agents/model.js";
 import { agentsRepo, type AgentInput } from "../../agents/repo.js";
-import { NotFound, UserError, ValidationError } from "../../lib/errors.js";
+import { NotFound, ValidationError } from "../../lib/errors.js";
 import type { Agent, Delegates } from "../../threads/types.js";
-import { answer } from "../answer.js";
+import { answer, refusal } from "../answer.js";
 import type { Tool, ToolEnv } from "../types.js";
 
 type Creator = Parameters<typeof grantRefusal>[0];
@@ -59,16 +59,6 @@ async function creatorNow(env: ToolEnv): Promise<Creator> {
 function overBound(creator: Creator, asked: Pick<AgentInput, "tools" | "delegates">, agents: Agent[]): string | null {
   const names = (id: string) => agents.find((a) => a.agentId === id)?.name ?? id;
   return grantRefusal(creator, { tools: asked.tools, delegates: asked.delegates ?? [] }, names);
-}
-
-/** A validator's or a repo's refusal is the answer to the model, before anyone is asked. */
-async function refusal(work: () => Promise<string | null>): Promise<string | null> {
-  try {
-    return await work();
-  } catch (e) {
-    if (e instanceof UserError) return e.message;
-    throw e;
-  }
 }
 
 /** Fields as a member reads them on the card, delegates by name, in the form the call reads back to the same fields. */
