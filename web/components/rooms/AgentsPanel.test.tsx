@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bff } from "@/lib/client/bff";
-import type { Agent, ModelOption, RoomSummary } from "@/lib/types";
+import type { Agent, ModelOption, RoomSkill, RoomSummary } from "@/lib/types";
 import { AgentsPanel } from "./AgentsPanel";
 
 const toasts = vi.hoisted(() => vi.fn());
@@ -18,10 +18,15 @@ const AGENTS = [agent("agent", { builtIn: true, createdBy: "", createdByName: ""
 const MODELS: ModelOption[] = [{ pick: "haiku", label: "Haiku", short: "Haiku", price: "$", privateOk: true }];
 const room = (roomId: string, role: RoomSummary["role"]): RoomSummary => ({ roomId, name: roomId === "r1" ? "Here" : "Design", role, mentions: 0 });
 const mockedBff = vi.mocked(bff);
+const skill = (name: string, over: Partial<RoomSkill> = {}): RoomSkill => ({
+  name, skillId: name, source: "room", pinned: 1, latest: 1, description: "", requires: [], agents: [], ...over,
+});
+const SKILLS = [skill("pr-review", { requires: ["github"], agents: ["critic"] }), skill("notes", { agents: ["scout", "critic"] })];
 
 beforeEach(() => {
   mockedBff.mockImplementation(async (path) => {
     if (path.endsWith("/copy")) return { agent: agent("scout-2"), dropped: ["github"], schedules: { copied: 1, skipped: 0 } };
+    if (path.endsWith("/skills")) return { skills: SKILLS };
     if (path.endsWith("/agents")) return { agents: AGENTS, kinds: ["images", "sandbox", "web", "room_agents", "room_post", "room_read"], brief: "You work inside chat-lite." };
     return {};
   });
@@ -176,5 +181,52 @@ describe("AgentsPanel", () => {
     refuse("Only its creator or an admin can do that.");
     await vi.waitFor(() => expect(toasts).toHaveBeenCalledWith("Only its creator or an admin can do that.", "error"));
     await vi.waitFor(() => expect(rowNames()).toEqual(["@agent", "@scout", "@critic"]));
+  });
+
+  describe("skills", () => {
+    const showAdmin = (roomId: string) =>
+      render(<AgentsPanel roomId={roomId} me={{ userId: "u1", role: "admin" }} rooms={[room("r1", "admin")]} models={MODELS} archived={false} />);
+    const edit = async (name: string) => {
+      fireEvent.click(await screen.findByRole("button", { name: `Actions for @${name}` }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+      return (await screen.findByRole("button", { name: "Save" })).closest("form")!;
+    };
+
+    it("switches an agent's skills on save, warning when a skill needs a tool the agent lacks", async () => {
+      showAdmin("r-skills");
+      const form = await edit("scout");
+      const review = await within(form).findByLabelText("pr-review") as HTMLInputElement;
+      expect(review.checked).toBe(false);
+      expect((within(form).getByLabelText("notes") as HTMLInputElement).checked).toBe(true);
+      fireEvent.click(review);
+      expect(within(form).getByRole("button", { name: "Needs GitHub, which is off." })).toBeTruthy();
+      fireEvent.click(within(form).getByLabelText("notes"));
+      mockedBff.mockImplementation(async (path) => (path.endsWith("/agents/scout") ? { agent: agent("scout") } : {}));
+      fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+      await vi.waitFor(() => expect(mockedBff).toHaveBeenCalledWith("/bff/api/rooms/r-skills/skills/pr-review/agents", {
+        method: "PUT", body: { agentIds: ["critic", "scout"] },
+      }));
+      expect(mockedBff).toHaveBeenCalledWith("/bff/api/rooms/r-skills/skills/notes/agents", { method: "PUT", body: { agentIds: ["critic"] } });
+    });
+
+    it("grants skills to a new agent once it exists", async () => {
+      showAdmin("r-skills-new");
+      fireEvent.click(await screen.findByRole("button", { name: "New agent" }));
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "reviewer" } });
+      fireEvent.click(await screen.findByLabelText("notes"));
+      mockedBff.mockImplementation(async (path) => (path.endsWith("/agents") ? { agent: agent("reviewer") } : {}));
+      fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
+      await vi.waitFor(() => expect(mockedBff).toHaveBeenCalledWith("/bff/api/rooms/r-skills-new/skills/notes/agents", {
+        method: "PUT", body: { agentIds: ["scout", "critic", "reviewer"] },
+      }));
+      expect(mockedBff.mock.calls.filter(([path]) => path.includes("/skills/pr-review"))).toHaveLength(0);
+    });
+
+    it("leaves skills to owners and admins", async () => {
+      show([room("r1", "member")], "r-skills-member");
+      await edit("scout");
+      expect(screen.queryByText("Skills")).toBeNull();
+      expect(mockedBff.mock.calls.filter(([path]) => path.endsWith("/skills"))).toHaveLength(0);
+    });
   });
 });

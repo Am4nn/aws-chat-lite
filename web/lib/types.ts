@@ -198,3 +198,18 @@ export type FileAuthor = { kind: "member"; userId: string; name: string } | { ki
 export type RoomFile = { path: string; size: number; contentType: string; v: number; updatedAt: string; updatedBy: FileAuthor };
 /** A long list ends with an "…and N more" entry. */
 export type FilesSynced = { written: string[]; deleted: string[]; notes: string[] };
+
+// Skills: mirrors services/src/skills/model.ts.
+export type SkillFile = { path: string; size: number; type: string; sha256: string };
+export type SkillVersion = {
+  skillId: string; version: number; files: SkillFile[]; createdBy: string; createdAt: string; approvedBy?: string; private?: boolean;
+};
+/** A room's view of one skill: its own, or an install of a global skill pinned at a version. `agents`: the agentIds granted it. */
+export type RoomSkill = {
+  name: string; skillId: string; source: "room" | "global"; pinned: number; latest: number;
+  description: string; requires: ToolKind[]; agents: string[];
+};
+/** One skill's page: its versions, and the files of the version asked for (the pinned one by default). */
+export type SkillDetail = { skill: RoomSkill; versions: { version: number; createdBy: string; createdAt: string }[]; files: SkillFile[] };
+/** An uploaded skill waiting for an owner or admin to look through it. */
+export type SkillDraft = { draftId: string; files: SkillFile[]; name: string; description: string };

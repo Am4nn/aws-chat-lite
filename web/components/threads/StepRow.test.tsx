@@ -29,6 +29,13 @@ describe("StepRow", () => {
     expect(out).not.toContain(TICK);
   });
 
+  it("shows a skill being read as a book and the skill it uses, not the tool's name", () => {
+    const out = html({ ...tool, name: "skill_read", detail: "Using pr-review" });
+    expect(out).toContain("lucide-book-open");
+    expect(out).toContain("Using pr-review");
+    expect(out).not.toContain(">skill_read<");
+  });
+
   it("draws a helper's own steps smaller and dimmer than the hand-off they belong to", () => {
     const out = html(tool, true);
     expect(out).toContain('width="12"');

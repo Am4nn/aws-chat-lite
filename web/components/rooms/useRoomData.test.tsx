@@ -16,6 +16,12 @@ afterEach(() => {
 
 // The cache lives as long as the page, so each test reads its own path.
 describe("useRoomData", () => {
+  it("fetches nothing without a path", () => {
+    const { result } = renderHook(() => useRoomData<{ n: number }>(null));
+    expect(result.current.data).toBeNull();
+    expect(mockedBff).not.toHaveBeenCalled();
+  });
+
   it("shows the last answer at once when the panel comes back, then fetches it again", async () => {
     mockedBff.mockResolvedValueOnce({ n: 1 });
     const first = renderHook(() => useRoomData<{ n: number }>("/p/revisit"));

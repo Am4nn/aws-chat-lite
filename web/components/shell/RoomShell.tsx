@@ -23,6 +23,7 @@ import { InvitePanel } from "@/components/rooms/InvitePanel";
 import { MemberList } from "@/components/rooms/MemberList";
 import { MemoryPanel } from "@/components/rooms/MemoryPanel";
 import { SchedulesPanel } from "@/components/rooms/SchedulesPanel";
+import { SkillsSection } from "@/components/skills/SkillsSection";
 import { MentionSound } from "@/components/chat/MentionSound";
 import { PanelSections } from "@/components/ui/PanelSection";
 import { FilesPanel } from "@/components/files/FilesPanel";
@@ -231,6 +232,7 @@ export function RoomShell({ view, rooms, me, serverTimeZone, navHidden, children
     agents: (
       <PanelSections>
         <AgentsPanel key={`agents-${roomId}`} roomId={roomId} me={meInRoom} rooms={rooms} models={view.models} archived={archived} />
+        <SkillsSection key={`skills-${roomId}`} roomId={roomId} />
         <SchedulesPanel key={`schedules-${roomId}`} roomId={roomId} me={meInRoom} chats={view.chats} archived={archived} />
         <MemoryPanel key={`memory-${roomId}`} roomId={roomId} archived={archived} />
       </PanelSections>
