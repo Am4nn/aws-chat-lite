@@ -13,13 +13,15 @@ import type { Agent } from "../threads/types.js";
 import { BUILT_IN, MAX_AGENTS, canAgentEdit, canChange } from "./model.js";
 
 type StoredAgent = Agent & { deleted?: boolean };
-export type AgentInput = Pick<Agent, "name" | "instructions" | "tools" | "model" | "delegates">;
+export type AgentInput = Pick<Agent, "name" | "instructions" | "tools" | "model" | "delegates" | "skills">;
 /** Who an agent is from: the member who made or approved it ("" for none), and the agent that made it. */
 type Origin = Pick<Agent, "createdBy" | "createdByName" | "madeBy">;
 
 const nameKey = (roomId: string, name: string) => ({ pk: roomKey(roomId), sk: `AGENTNAME#${name}` });
 export const BUILT_IN_REFUSAL = "The built-in @agent can't be renamed, deleted or copied.";
 const taken = (name: string) => new Conflict(`@${name} is taken in this room.`);
+/** Grants add names to and take them from a string set, which DynamoDB can't store empty. */
+const skillSet = (skills?: string[]) => (skills?.length ? new Set(skills) : undefined);
 const agentChanged = (name: string) => new Conflict(`@${name} just changed; try again.`);
 const someonesUsername = (name: string) => new Conflict(`@${name} is someone's username.`);
 
@@ -106,7 +108,7 @@ export function agentsRepo() {
           },
         },
         { Put: { TableName, Item: { ...nameKey(roomId, agent.name), agentId: agent.agentId }, ConditionExpression: "attribute_not_exists(pk)" } },
-        { Put: { TableName, Item: { ...agentKey(roomId, agent.agentId), ...agent } } },
+        { Put: { TableName, Item: { ...agentKey(roomId, agent.agentId), ...agent, skills: skillSet(agent.skills) } } },
         count(agent.name, 1),
       ]);
       return true;
@@ -149,11 +151,13 @@ export function agentsRepo() {
     if (renaming && agent.builtIn) throw new ValidationError(BUILT_IN_REFUSAL);
     if (renaming && await isUsername(patch.name!)) throw someonesUsername(patch.name!);
     // The built-in's first edit creates its item, and `toAgent` recognises it only by `agentId`.
-    const fields = { ...patch, updatedAt: new Date().toISOString(), ...(agent.builtIn && { agentId }) };
+    const { skills, ...rest } = patch;
+    const fields = { ...rest, skills: skillSet(skills), updatedAt: new Date().toISOString(), ...(agent.builtIn && { agentId }) };
     const set = setFields(fields);
     // The built-in can't be deleted, and its item may not exist yet: the update writes it.
     const write = {
       TableName, Key: agentKey(roomId, agentId), ...set,
+      ...(skills?.length === 0 && { UpdateExpression: `${set.UpdateExpression} REMOVE skills` }),
       ...(!agent.builtIn && {
         ConditionExpression: "attribute_exists(pk) AND attribute_not_exists(deleted) AND #name = :old",
         ExpressionAttributeNames: { ...set.ExpressionAttributeNames, "#name": "name" },
@@ -183,7 +187,7 @@ export function agentsRepo() {
       throw e;
     }
     await roomChanged("agents.changed", roomId);
-    return toAgent({ ...agent, ...fields });
+    return toAgent({ ...agent, ...fields, ...(skills && { skills }) });
   }
 
   return {

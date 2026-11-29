@@ -167,7 +167,7 @@ export type AuditEntry = {
 };
 
 // Agents, memory and schedules: mirrors services/src/threads/types.ts.
-export type ToolKind = "sandbox" | "web" | "github" | "mcp" | "images" | "room_read" | "room_post" | "room_agents";
+export type ToolKind = "sandbox" | "web" | "github" | "mcp" | "images" | "room_read" | "room_post" | "room_agents" | "skills";
 export type Delegates = "all" | string[];
 export type AgentModel = ModelPick | "room";
 export type Agent = {

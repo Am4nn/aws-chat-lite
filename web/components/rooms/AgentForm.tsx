@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { BookOpen, Bot, ChevronRight, FolderGit2, Globe, ImageIcon, Megaphone, Server, SquareTerminal, TriangleAlert, type LucideIcon } from "lucide-react";
+import { BookOpen, BookPlus, Bot, ChevronRight, FolderGit2, Globe, ImageIcon, Megaphone, Server, SquareTerminal, TriangleAlert, type LucideIcon } from "lucide-react";
 import { ROOM_KINDS } from "@/lib/client/agents";
 import { missingTools, skillsApi } from "@/lib/client/skills";
 import type { Agent, AgentModel, Delegates, ModelOption, RoomSkill, ToolKind } from "@/lib/types";
@@ -23,6 +23,7 @@ export const TOOL_KINDS: { kind: ToolKind; label: string; icon: LucideIcon; miss
   { kind: "room_read", label: "Read room", icon: BookOpen },
   { kind: "room_post", label: "Post in channels", icon: Megaphone },
   { kind: "room_agents", label: "Manage agents", icon: Bot },
+  { kind: "skills", label: "Draft skills", icon: BookPlus },
 ];
 
 const MAX_INSTRUCTIONS = 4000;

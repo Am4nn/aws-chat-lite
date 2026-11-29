@@ -115,6 +115,16 @@ describe("skill drafts", () => {
     await expect(draftsRepo().approve(ann, "r", "d1")).rejects.toThrow("That draft is gone; upload the skill again.");
   });
 
+  it("shows an agent's draft for its approval card, but leaves deciding it to that card", async () => {
+    s3.objects["skill-drafts/d1/a.md"] = "a";
+    fakeTable(liveDraft({ source: "agent", by: "@scout" }));
+    expect(await draftsRepo().readFile(ann, "r", "d1", "a.md")).toBe("a");
+    const onTheCard = "An agent's draft is approved or denied on its thread's card.";
+    await expect(draftsRepo().approve(ann, "r", "d1")).rejects.toThrow(onTheCard);
+    await expect(draftsRepo().discard(ann, "r", "d1")).rejects.toThrow(onTheCard);
+    expect(skills.create).not.toHaveBeenCalled();
+  });
+
   it("reads only the draft's own files", async () => {
     s3.objects["skill-drafts/d1/a.md"] = "a";
     fakeTable(liveDraft());

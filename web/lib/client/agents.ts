@@ -11,7 +11,7 @@ export function useAgentNames(): string[] {
 }
 
 /** The tool kinds that reach into the room; a new agent starts without them. */
-export const ROOM_KINDS: ToolKind[] = ["room_read", "room_post", "room_agents"];
+export const ROOM_KINDS: ToolKind[] = ["room_read", "room_post", "room_agents", "skills"];
 
 export type CopyResult = { agent: Agent; dropped: ToolKind[]; schedules: { copied: number; skipped: number } };
 

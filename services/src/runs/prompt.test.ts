@@ -123,4 +123,8 @@ describe("AGENT_BRIEF", () => {
   it("tells agents a post can carry images from the room's files, so a person sees the image rather than its path", () => {
     expect(AGENT_BRIEF).toContain("room_post posts in a channel as you, with images from the room's files attached by path");
   });
+
+  it("tells agents skill_save only drafts a skill, which an owner or admin approves first", () => {
+    expect(AGENT_BRIEF).toContain("skill_save drafts a new room skill or a new version of one of yours, for an owner or admin to approve");
+  });
 });

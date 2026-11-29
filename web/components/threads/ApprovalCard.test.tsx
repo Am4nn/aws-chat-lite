@@ -8,7 +8,39 @@ const approval: ApprovalItem = {
   call: { id: "c", name: "github_comment", input: { number: 4, body: "Ship <it>" } },
   expiresAt: new Date(Date.now() + 7_200_000 + 30_000).toISOString(),
 };
-const html = (a: ApprovalItem) => renderToStaticMarkup(<ApprovalCard runId="run1" approval={a} meName="aman" enter={false} />);
+const html = (a: ApprovalItem, canReviewSkills = false) =>
+  renderToStaticMarkup(<ApprovalCard roomId="r1" runId="run1" approval={a} meName="aman" canReviewSkills={canReviewSkills} enter={false} />);
+
+const file = (path: string) => ({ path, size: 10, type: "text/markdown", sha256: "h" });
+const skillSave: ApprovalItem = {
+  ...approval, title: "Save a new version of the skill pr-review?",
+  call: {
+    id: "c", name: "skill_save",
+    input: { name: "pr-review", change: "Adds a checklist.", draftId: "d1", files: [file("SKILL.md"), file("docs/checklist.md")], base: 2 },
+  },
+};
+
+describe("ApprovalCard for an agent's skill draft", () => {
+  it("shows an owner or admin every file of the draft, read from the draft, before they decide", () => {
+    const out = html(skillSave, true);
+    expect(out).toContain("new version of a skill · owners and admins can approve · expires in 2 h");
+    expect(out).toContain("Adds a checklist.");
+    expect(out).toContain("SKILL.md");
+    expect(out).toContain("checklist.md");
+    expect(out).not.toContain("Details");
+    expect(out).toMatch(/>Approve</);
+    expect(out).not.toMatch(/<button[^>]*disabled=""[^>]*><span[^>]*>Approve</);
+  });
+
+  it("lets a member deny but not approve, and lists the files without opening them", () => {
+    const out = html({ ...skillSave, call: { ...skillSave.call, input: { ...skillSave.call.input, base: undefined, private: true } } });
+    expect(out).toContain("new skill · owners and admins can approve");
+    expect(out).toContain("SKILL.md, docs/checklist.md");
+    expect(out).toContain("Drafted in a thread with private content");
+    expect(out).toMatch(/<button[^>]*disabled=""[^>]*><span[^>]*>Approve</);
+    expect(out).not.toMatch(/<button[^>]*disabled=""[^>]*><span[^>]*>Deny</);
+  });
+});
 
 describe("ApprovalCard", () => {
   it("asks with the tool's title, says who may approve and when it expires, and offers Deny and Approve", () => {

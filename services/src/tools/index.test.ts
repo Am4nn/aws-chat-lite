@@ -16,7 +16,7 @@ const noMcp = { roomId: "r1", mcp: [] };
 const names = (opts: { github: boolean; privateOk: boolean; mcp?: McpConnection[] }) =>
   roomTools({ roomId: "r1", mcp: [], ...opts }).map((t) => t.spec.name);
 const memory = ["memory_save", "memory_update", "memory_forget"];
-const roomWrites = ["room_post", "agent_create", "agent_edit"];
+const roomWrites = ["room_post", "agent_create", "agent_edit", "skill_save"];
 const roomNames = ["room_list", "room_read", "room_search", "room_members", ...roomWrites];
 const github = { installationId: 1, account: "fake-org", repos: ["fake-org/playground"], addedBy: "aman", addedAt: "2026-11-11T00:00:00Z" };
 
@@ -48,6 +48,7 @@ describe("roomTools", () => {
     expect(findTool("room_search", noMcp)).toMatchObject({ kind: "room_read", write: false });
     expect(findTool("room_post", noMcp)).toMatchObject({ kind: "room_post", write: true });
     expect(findTool("agent_edit", noMcp)).toMatchObject({ kind: "room_agents", write: true });
+    expect(findTool("skill_save", noMcp)).toMatchObject({ kind: "skills", write: true });
     expect(findTool("sandbox_run", noMcp)).toBeUndefined();
     expect(findTool("mcp__test__echo", noMcp)).toBeUndefined();
     const room = { roomId: "r1", mcp: [conn("needs_auth")] };

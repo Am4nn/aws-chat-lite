@@ -27,10 +27,12 @@ export type ToolEnv = {
 
 export type Tool = {
   spec: ToolSpec;
-  kind: "github" | "mcp" | "memory" | "web" | "room_read" | "room_post" | "room_agents";
+  kind: "github" | "mcp" | "memory" | "web" | "room_read" | "room_post" | "room_agents" | "skills";
   write: boolean;
   /** Deletes something, so it asks first in every approval mode. */
   destructive?: boolean;
+  /** Only the room's owner and admins may approve it, as only they may make the change by hand. */
+  managersApprove?: boolean;
   /** The step row line. */
   detail(input: Record<string, unknown>): string;
   /** An error before any approval is asked, or null. */

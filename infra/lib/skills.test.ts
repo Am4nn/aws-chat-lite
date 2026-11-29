@@ -40,11 +40,14 @@ describe("skills API", () => {
     expect(props.Timeout).toBe(25);
   });
 
-  // The library's two Lambdas have their own rights, pinned with them.
+  // The library's two Lambdas have their own rights, pinned with them; the run writes only an agent's approved draft.
   it("no other function writes skills or drafts, or reads drafts or zipped uploads", () => {
-    const pinned = ["cl-local-skills", "cl-local-skills-library", "cl-local-skills-seed"];
+    const pinned = ["cl-local-skills", "cl-local-skills-library", "cl-local-skills-seed", "cl-local-run"];
     const others = Object.values(template().findResources("AWS::Lambda::Function"))
       .map((f: any) => f.Properties.FunctionName).filter((n: string) => n?.startsWith("cl-local-") && !pinned.includes(n));
+    expect(Object.entries(s3Rights("cl-local-run")).filter(([pattern]) => /skill/.test(pattern))).toEqual([
+      ["/skills/*", ["s3:GetObject", "s3:PutObject"]], ["/skill-drafts/*", ["s3:GetObject", "s3:PutObject"]],
+    ]);
     for (const name of others) {
       const rights = Object.entries(s3Rights(name)).filter(([pattern]) => /skill/.test(pattern));
       expect(rights.filter(([pattern, actions]) => pattern !== "/skills/*" || actions.some((a) => a !== "s3:GetObject")), name).toEqual([]);

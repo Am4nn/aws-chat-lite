@@ -1,4 +1,5 @@
 import { GetCommand, PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { can } from "../rooms/access.js";
 import { findMember } from "../rooms/membership.js";
 import type { User } from "../lib/auth.js";
 import { conditionFailed, docClient, tableName, withoutKeys } from "../lib/db.js";
@@ -23,6 +24,8 @@ export type Approval = {
   by?: string;
   /** The deciding member's id, so what an approved call makes can be theirs. */
   byId?: string;
+  /** Only the room's owner and admins may approve it, as only they could make the change by hand. */
+  managersOnly?: true;
 };
 
 const approvalKey = (runId: string, step: number) => ({ pk: `RUN#${runId}`, sk: `APPROVAL#${String(step).padStart(4, "0")}` });
@@ -74,13 +77,19 @@ export function approvalsRepo() {
       }
     },
 
-    /** Any member of the run's room may decide, once, before the approval expires, unless the room was archived. */
+    /**
+     * Any member of the run's room may decide, once, before the approval expires, unless the room was archived. One
+     * that only managers may approve can still be denied by anyone.
+     */
     async decide(user: User, runId: string, step: number, decision: "approve" | "deny") {
       const item = await get(runId, step);
       if (!item) throw new NotFound("Approval not found.");
       const member = await findMember(item.roomId, user.userId);
       if (!member) throw new Forbidden("Only members of this room can approve.");
       if (member.archived) throw new Gone("This room is archived.");
+      if (decision === "approve" && item.managersOnly && !can("manageSkills", member.role)) {
+        throw new Forbidden("Only the room's owner and admins can approve this.");
+      }
       const status: "approved" | "denied" = decision === "approve" ? "approved" : "denied";
       try {
         const { Attributes } = await db.send(new UpdateCommand({

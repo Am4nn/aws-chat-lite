@@ -14,7 +14,7 @@ import { unzipSkill } from "./zip.js";
 /** As long as the bucket keeps a draft's files. */
 const DRAFT_DAYS = 30;
 const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const FROM = { zip: "a .zip", github: "GitHub" } as const;
+const FROM = { zip: "a .zip", github: "GitHub", agent: "an agent" } as const;
 
 type Draft = { roomId: string; name: string; description: string; files: SkillFile[]; by: string; source: keyof typeof FROM; ttl: number };
 
@@ -50,6 +50,13 @@ export function draftsRepo() {
     return { draftId, files, name, description };
   }
 
+  /** An agent's draft is decided on its thread's card, where its run waits for the answer. */
+  async function decidable(user: User, roomId: string, draftId: string): Promise<Draft> {
+    const draft = await live(user, roomId, draftId);
+    if (draft.source === "agent") throw new ValidationError("An agent's draft is approved or denied on its thread's card.");
+    return draft;
+  }
+
   return {
     async presignUpload(user: User, roomId: string) {
       await requireManager(roomId, user);
@@ -80,7 +87,7 @@ export function draftsRepo() {
 
     /** A new room skill, by whoever made the draft and approved by the caller, under `asName` when its own is taken. */
     async approve(user: User, roomId: string, draftId: string, asName?: string): Promise<RoomSkill> {
-      const draft = await live(user, roomId, draftId);
+      const draft = await decidable(user, roomId, draftId);
       const texts = await Promise.all(draft.files.map((f) => findText(draftObjectKey(draftId, f.path))));
       if (texts.includes(null)) throw gone();
       const files = Object.fromEntries(draft.files.map((f, i) => [f.path, texts[i]!]));
@@ -93,7 +100,7 @@ export function draftsRepo() {
 
     /** Its files expire with the bucket's rule for drafts. */
     async discard(user: User, roomId: string, draftId: string): Promise<void> {
-      const draft = await live(user, roomId, draftId);
+      const draft = await decidable(user, roomId, draftId);
       await db.send(new DeleteCommand({ TableName, Key: skillDraftKey(draftId) }));
       await note(roomId, user, `discarded the ${draft.name} draft from ${FROM[draft.source]}`);
     },

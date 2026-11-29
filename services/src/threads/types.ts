@@ -68,8 +68,8 @@ export type AuditEntry = {
   agent?: string;
 };
 
-/** What an agent may use: `mcp` stands for all of the room's MCP servers. */
-export type ToolKind = "sandbox" | "web" | "github" | "mcp" | "images" | "room_read" | "room_post" | "room_agents";
+/** What an agent may use: `mcp` stands for all of the room's MCP servers, `skills` for drafting room skills. */
+export type ToolKind = "sandbox" | "web" | "github" | "mcp" | "images" | "room_read" | "room_post" | "room_agents" | "skills";
 /** The agents an agent may hand work to. */
 export type Delegates = "all" | string[];
 /** `room` follows the room's default model. */

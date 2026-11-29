@@ -21,7 +21,7 @@ const fake = vi.hoisted(() => ({
   createByAgent: vi.fn(async (_roomId: string, input: { name: string }) => input),
   readFile: vi.fn(async () => "Check the tests first."),
 }));
-vi.mock("../skills/repo.js", () => ({ skillsRepo: () => ({ readFile: fake.readFile, versionFiles: async () => [] }) }));
+vi.mock("../skills/repo.js", () => ({ skillsRepo: () => ({ readFile: fake.readFile, versionFiles: async () => [], get: async () => null }) }));
 vi.mock("./repo.js", () => ({ runsRepo: () => runs }));
 vi.mock("./notify.js", () => ({ notifyRun: async () => {} }));
 vi.mock("../audit/repo.js", () => ({ auditRepo: () => audit }));
@@ -201,6 +201,17 @@ describe("toolStep", () => {
       expect(appended.find((e) => e.type === "step.finished")).toMatchObject({
         ok: false, output: "This write may or may not have happened (the step was interrupted). Check the room's agents before trying again.",
       });
+    });
+  });
+
+  it("never saves an agent's skill draft twice: a step found already started tells the model to check the room's skills", async () => {
+    const drafter = { ...run, agent: { ...BUILT_IN, tools: ["skills" as const] } };
+    const call = { id: "c1", name: "skill_save", input: { name: "notes", draftId: "d1", files: [] } };
+    runs.allEvents.mockResolvedValueOnce([{ type: "step.started", step: 1, call, detail: "notes", seq: 5, at: "2026-11-12T00:00:00.000Z" }]);
+    const appended = logged();
+    await toolStep(drafter, call, { ...deniedBy("bea", call), status: "approved", byId: "u-bea" });
+    expect(appended.find((e) => e.type === "step.finished")).toMatchObject({
+      ok: false, output: "This write may or may not have happened (the step was interrupted). Check the room's skills before trying again.",
     });
   });
 

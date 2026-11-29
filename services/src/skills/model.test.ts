@@ -27,7 +27,7 @@ describe("parseSkillMd", () => {
     ["a long name", md(`name: ${"a".repeat(65)}\ndescription: d`), "A skill's name uses a-z, 0-9 and dashes, up to 64 characters."],
     ["no description", md("name: x"), "A skill's description is 1 to 300 characters."],
     ["a long description", md(`name: x\ndescription: ${"d".repeat(301)}`), "A skill's description is 1 to 300 characters."],
-    ["an unknown tool", md("name: x\ndescription: d\nrequires: [teleport]"), "requires lists tools from: github, images, mcp, room_agents, room_post, room_read, sandbox, web."],
+    ["an unknown tool", md("name: x\ndescription: d\nrequires: [teleport]"), "requires lists tools from: github, images, mcp, room_agents, room_post, room_read, sandbox, skills, web."],
   ])("refuses %s", (_, text, error) => expect(() => parseSkillMd(text)).toThrow(error));
 });
 
