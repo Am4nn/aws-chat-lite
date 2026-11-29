@@ -29,6 +29,10 @@ const menuFor = (name: string) => {
 afterEach(cleanup);
 
 describe("Sidebar", () => {
+  it("has a home link", () => {
+    sidebar();
+    expect(screen.getByRole("link", { name: "Home" }).getAttribute("href")).toBe("/");
+  });
   it("grows its icon buttons to a 32px hit area on touch screens", () => {
     sidebar({ canManage: true });
     for (const name of ["New chat", "Options for #general"]) {
