@@ -31,6 +31,18 @@ describe("SkillsSection", () => {
     expect(bff).toHaveBeenCalledWith("/bff/api/rooms/r1/skills");
   });
 
+  it("marks an installed skill the library has a newer version of, and one drafted from private content", async () => {
+    vi.mocked(bff).mockResolvedValue({
+      skills: [roomSkill("notes", { source: "global", pinned: 1, latest: 2 }), roomSkill("secret", { private: true }), roomSkill("plain")],
+    });
+    render(<SkillsSection roomId="r3" />);
+    const notes = await screen.findByRole("link", { name: /notes/ });
+    expect(within(notes).getByRole("img", { name: "Update available: v2" })).toBeTruthy();
+    expect(within(screen.getByRole("link", { name: /secret/ })).getByRole("img", { name: /private content/ })).toBeTruthy();
+    const plain = screen.getByRole("link", { name: /plain/ });
+    expect(within(plain).queryByRole("img", { name: /Update available|private content/ })).toBeNull();
+  });
+
   it("opens the skills page from its title row", async () => {
     vi.mocked(bff).mockResolvedValue({ skills: [] });
     render(<SkillsSection roomId="r2" />);

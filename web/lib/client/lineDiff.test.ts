@@ -1,20 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileRows, lineDiff } from "./skillFiles";
-
-describe("fileRows", () => {
-  it("lists folders before their files, SKILL.md first, each indented by depth", () => {
-    expect(fileRows(["scripts/run.py", "SKILL.md", "docs/a/b.md", "README.md", "docs/intro.md"])).toEqual([
-      { kind: "file", path: "SKILL.md", name: "SKILL.md", depth: 0 },
-      { kind: "folder", path: "docs", name: "docs", depth: 0 },
-      { kind: "folder", path: "docs/a", name: "a", depth: 1 },
-      { kind: "file", path: "docs/a/b.md", name: "b.md", depth: 2 },
-      { kind: "file", path: "docs/intro.md", name: "intro.md", depth: 1 },
-      { kind: "folder", path: "scripts", name: "scripts", depth: 0 },
-      { kind: "file", path: "scripts/run.py", name: "run.py", depth: 1 },
-      { kind: "file", path: "README.md", name: "README.md", depth: 0 },
-    ]);
-  });
-});
+import { lineDiff } from "./lineDiff";
 
 describe("lineDiff", () => {
   it("keeps shared lines and marks what was taken out and put in", () => {

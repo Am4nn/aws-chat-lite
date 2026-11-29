@@ -121,10 +121,25 @@ describe("SkillView", () => {
     expect(within(usedBy).queryByText("@critic")).toBeNull();
   });
 
-  it("can't be edited in the browser while it holds a file that isn't text", () => {
-    show({ detail: { ...detail(), files: [skillFile("SKILL.md"), skillFile("logo.png", "image/png")] } });
+  it("lets owners and admins uninstall a library skill, which the library keeps", async () => {
+    show({ detail: detail({ source: "global" }) });
     expect(screen.queryByRole("link", { name: "Edit" })).toBeNull();
-    expect(screen.getByRole("button", { name: "It holds files that aren't text, so it can't be edited here." })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Uninstall" }));
+    const dialog = screen.getByRole("dialog", { name: "Uninstall pr-review?" });
+    expect(within(dialog).getByText(/1 agent loses it/)).toBeTruthy();
+    expect(within(dialog).getByText(/The library keeps it/)).toBeTruthy();
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Uninstall" })));
+    expect(bff).toHaveBeenCalledWith(api(), { method: "DELETE", body: {} });
+    expect(fake.toast).toHaveBeenCalledWith("pr-review uninstalled");
+    expect(fake.navigate).toHaveBeenCalledWith(`/r/${roomId}/skills`, { replace: true });
+    cleanup();
+    show({ detail: detail({ source: "global" }), canManage: false });
+    expect(screen.queryByRole("button", { name: "Uninstall" })).toBeNull();
+  });
+
+  it("marks a version drafted from private content", () => {
+    show({ detail: detail({ private: true }) });
+    expect(screen.getByRole("button", { name: /private content/ })).toBeTruthy();
   });
 
   it("offers owners and admins to share the room's own skill to the library", () => {

@@ -31,8 +31,11 @@ export function splitFrontmatter(text: string): { front: string; body: string } 
 
 export const isMarkdown = (path: string) => /\.(md|markdown)$/i.test(path);
 
-/** The server sniffs each file's type; anything not text (images, archives) is shown as a name and size only. */
-export const isText = (type: string) => type.startsWith("text/") || /json|xml|yaml|toml|javascript|x-sh/.test(type);
+/** The server's rule for a skill's name, the open Agent Skills slug: runs of a-z and 0-9 joined by single dashes, up to 64. */
+/** Why a skill carries the private mark. */
+export const PRIVATE_SKILL = "Drafted in a thread with private content: models kept from private content don't get it.";
+
+export const isSkillName = (name: string) => name.length <= 64 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name);
 
 export const missingTools = (requires: ToolKind[], tools: ToolKind[]) => requires.filter((k) => !tools.includes(k));
 

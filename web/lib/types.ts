@@ -209,6 +209,8 @@ export type SkillVersion = {
 export type RoomSkill = {
   name: string; skillId: string; source: "room" | "global"; pinned: number; latest: number;
   description: string; requires: ToolKind[]; agents: string[];
+  /** The pinned version was drafted from a thread holding private content. */
+  private?: boolean;
 };
 export type SkillVersionInfo = { version: number; createdBy: string; createdAt: string };
 /** One skill's page: its versions, and the files of the version asked for (the pinned one by default). */
@@ -224,12 +226,14 @@ export type SkillMeta = {
 export type LibrarySkill = SkillMeta & { versions: SkillVersionInfo[] };
 /** One library skill at one version: its files, with every version it has. */
 export type LibrarySkillDetail = { skill: SkillMeta; versions: SkillVersionInfo[]; files: SkillFile[] };
-export type SkillDiffFile = { path: string; change: "added" | "removed" | "changed"; before?: string; after?: string };
+/** `omitted`: too big to come with the diff; each side is read from its version's `/file` route. */
+export type SkillDiffFile = { path: string; change: "added" | "removed" | "changed"; before?: string; after?: string; omitted?: true };
 /**
- * A room skill version sent to the library, waiting for an admin. `globalLatest` is set when it is a new version of a
- * global skill this room published before; without it, a catalog skill of the same name is a clash to rename.
+ * A room skill version sent to the library, waiting for an admin. `globalName` and `globalLatest` are set when it is a
+ * new version of a global skill this room published before; without them, a catalog skill of the same name is a clash
+ * to rename.
  */
 export type PublishRequest = {
   requestId: string; roomId: string; skillId: string; name: string; description: string; version: number;
-  by: string; createdAt: string; files: SkillFile[]; globalLatest?: number;
+  by: string; createdAt: string; files: SkillFile[]; globalName?: string; globalLatest?: number;
 };

@@ -34,6 +34,7 @@ export function UpdateBanner({ roomId, skill, onUpdated }: { roomId: string; ski
   const [showDiff, setShowDiff] = useState(false);
   const [busy, setBusy] = useState(false);
   const base = `/bff/api/rooms/${roomId}/skills/${skill.name}`;
+  const fileUrl = (path: string, version: number) => `${base}/file?${new URLSearchParams({ path, version: String(version) })}`;
 
   if (skill.source !== "global" || skill.latest <= skill.pinned || stayed >= skill.latest) return null;
 
@@ -79,7 +80,7 @@ export function UpdateBanner({ roomId, skill, onUpdated }: { roomId: string; ski
           <Button size="sm" variant="primary" busy={busy} onClick={update}>Update</Button>
         </span>
       </div>
-      {showDiff && (diff ? <SkillDiff files={diff} /> : <PanelLoading rows={2} />)}
+      {showDiff && (diff ? <SkillDiff files={diff} urls={(path) => ({ before: fileUrl(path, skill.pinned), after: fileUrl(path, skill.latest) })} /> : <PanelLoading rows={2} />)}
     </div>
   );
 }

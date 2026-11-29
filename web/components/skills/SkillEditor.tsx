@@ -2,8 +2,9 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronLeft, FilePlus, FolderPlus, Pencil, Trash2 } from "lucide-react";
-import { bff, errorText } from "@/lib/client/bff";
+import { bff, BffError, errorText } from "@/lib/client/bff";
 import { addFile, addFolder, checkPath, removePath, renamePath, sameTree, treeRows, type Tree } from "@/lib/client/skillTree";
 import { readSkillDraft, saveSkillDraft, skillHref, skillsApi, skillsHref } from "@/lib/client/skills";
 import type { RoomSkill, SkillVersion } from "@/lib/types";
@@ -25,17 +26,20 @@ const parentOf = (path: string) => path.split("/").slice(0, -1).join("/");
  * A skill's whole folder, edited in the browser: files and folders added, renamed and deleted in the tree, the picked
  * file's text in the box beside it. Saving writes a new version (or, with no `name`, creates the skill); versions are
  * never edited in place. Until then the edits are kept in this browser, so a closed tab loses nothing.
- * `base` is the version being edited (0 for a new skill), `initial` its files' text.
+ * `base` is the skill's newest version when the editor opened (0 for a new skill): the save builds on it, and the
+ * server refuses it once someone has saved a newer one. `initial` is the text of the files of the version in use.
  */
 export function SkillEditor({ roomId, name, base, initial }: { roomId: string; name?: string; base: number; initial: Record<string, string> }) {
   const toast = useToast();
   const navigate = useNavigate();
+  const router = useRouter();
   const start: Tree = { files: initial, folders: [] };
   const [tree, setTree] = useState(start);
   const [picked, setPicked] = useState("SKILL.md");
   const [asking, setAsking] = useState<Asking>(null);
   const [restored, setRestored] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stale, setStale] = useState("");
   const dirty = !sameTree(tree, start);
 
   // The draft comes back after mount, since the server's render has no localStorage, and before the first paint, so
@@ -69,7 +73,7 @@ export function SkillEditor({ roomId, name, base, initial }: { roomId: string; n
     setBusy(true);
     try {
       if (name) {
-        const { version } = await bff<{ version: SkillVersion }>(`${skillsApi(roomId)}/${name}`, { method: "PUT", body: { files: tree.files } });
+        const { version } = await bff<{ version: SkillVersion }>(`${skillsApi(roomId)}/${name}`, { method: "PUT", body: { files: tree.files, base } });
         toast(`Saved ${name} v${version.version}`);
         saveSkillDraft(roomId, name, null);
         navigate(skillHref(roomId, name));
@@ -79,7 +83,8 @@ export function SkillEditor({ roomId, name, base, initial }: { roomId: string; n
         navigate(skillHref(roomId, skill.name));
       }
     } catch (e) {
-      toast(errorText(e), "error");
+      if (e instanceof BffError && e.status === 409 && name) setStale(errorText(e));
+      else toast(errorText(e), "error");
       setBusy(false);
     }
   }
@@ -110,7 +115,11 @@ export function SkillEditor({ roomId, name, base, initial }: { roomId: string; n
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <h1 className="font-display text-xl font-bold">{name ? <>Edit <span className="font-mono">{name}</span></> : "New skill"}</h1>
             {restored !== null && (
-              <p className="text-[12.5px] text-text-3">{restored === base ? "Restored your unsaved changes." : `Restored your unsaved changes to v${restored}.`}</p>
+              <p className="text-[12.5px] text-text-3">
+                {restored === base
+                  ? "Restored your unsaved changes."
+                  : `Restored the changes you hadn't saved when this skill was at v${restored}. v${base} has been saved since: saving now replaces it with your files.`}
+              </p>
             )}
           </div>
           <span className="flex gap-2">
@@ -119,6 +128,13 @@ export function SkillEditor({ roomId, name, base, initial }: { roomId: string; n
           </span>
         </div>
       </div>
+
+      {stale && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-[10px] border border-line-strong bg-surface-2 px-3 py-2 text-[13px]">
+          <span className="min-w-0 flex-1">{stale} Your changes stay in this browser.</span>
+          <Button size="sm" onClick={() => router.refresh()}>Reload</Button>
+        </div>
+      )}
 
       <div className="grid overflow-hidden rounded-xl border border-line-strong sm:grid-cols-[220px_minmax(0,1fr)]">
         <div className="flex flex-col border-b border-line sm:border-b-0 sm:border-r">

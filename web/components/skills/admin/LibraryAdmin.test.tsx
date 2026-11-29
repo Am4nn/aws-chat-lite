@@ -23,7 +23,12 @@ const mockedBff = vi.mocked(bff);
 beforeEach(() => {
   mockedBff.mockImplementation(async (path, init) => {
     if (init?.body) return {};
-    if (path === "/bff/api/skills/requests") return { requests: [request("q1", "pr-review"), request("q2", "notes", { globalLatest: 1 })] };
+    if (path === "/bff/api/skills/requests") {
+      return { requests: [request("q1", "pr-review"), request("q2", "notes", { globalName: "team-notes", globalLatest: 1 })] };
+    }
+    if (path === "/bff/api/skills/requests/q2/diff") {
+      return { files: [{ path: "SKILL.md", change: "changed", before: "old", after: "new" }, { path: "notes.md", change: "changed", omitted: true }] };
+    }
     if (path === "/bff/api/skills/library") return { skills: [skill("pr-review", { createdBy: "kira" }), skill("notes")] };
     if (path.endsWith("/diff")) return { files: [{ path: "SKILL.md", change: "changed", before: "old", after: "new" }] };
     if (path.includes("/file?")) return { text: "unchanged notes" };
@@ -51,11 +56,19 @@ describe("LibraryAdmin", () => {
   });
 
   it("reviews a request's files: changed ones as a diff, the rest as they are", async () => {
-    const box = await review("notes");
+    const box = await review("pr-review");
     expect(await within(box).findByRole("region", { name: "SKILL.md, changed" })).toBeTruthy();
-    expect(mockedBff).toHaveBeenCalledWith("/bff/api/skills/requests/q2/diff");
+    expect(mockedBff).toHaveBeenCalledWith("/bff/api/skills/requests/q1/diff");
     fireEvent.click(within(box).getByRole("button", { name: "notes.md" }));
     expect((await within(box).findByLabelText("Contents of notes.md")).textContent).toBe("unchanged notes");
+    expect(mockedBff).toHaveBeenCalledWith("/bff/api/skills/requests/q1/file?path=notes.md");
+  });
+
+  it("loads a changed file too big for the diff from the library's version and the request's", async () => {
+    const box = await review("notes");
+    fireEvent.click(await within(box).findByRole("button", { name: "notes.md, changed" }));
+    fireEvent.click(within(box).getByRole("button", { name: "Load notes.md" }));
+    await vi.waitFor(() => expect(mockedBff).toHaveBeenCalledWith("/bff/api/skills/library/team-notes/file?path=notes.md&version=1"));
     expect(mockedBff).toHaveBeenCalledWith("/bff/api/skills/requests/q2/file?path=notes.md");
   });
 

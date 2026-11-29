@@ -9,12 +9,9 @@ import { useRoomData } from "@/components/rooms/useRoomData";
 import { Button } from "@/components/ui/Button";
 import { panelInput } from "@/components/ui/Field";
 import { PanelLoading } from "@/components/ui/PanelLoading";
-import { SkillDiff } from "@/components/skills/shared/SkillDiff";
-import { SkillFileTree } from "@/components/skills/shared/SkillFileTree";
-import { SkillPreview } from "@/components/skills/shared/SkillPreview";
-import { useSkillText } from "@/components/skills/shared/useSkillText";
+import { isSkillName } from "@/lib/client/skills";
+import { SkillFiles } from "@/components/skills/SkillFiles";
 
-const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const REASON_MAX = 500;
 
 /**
@@ -25,14 +22,15 @@ export function RequestReview({ request, clash, onDone }: { request: PublishRequ
   const toast = useToast();
   const base = `/bff/api/skills/requests/${request.requestId}`;
   const { data: diff, failed, reload } = useRoomData<{ files: SkillDiffFile[] }>(`${base}/diff`);
-  const [path, setPath] = useState("SKILL.md");
   const [asName, setAsName] = useState(request.name);
   const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const changed = diff?.files.find((f) => f.path === path);
-  const text = useSkillText(diff && !changed ? `${base}/file?${new URLSearchParams({ path })}` : null);
   const paths = [...request.files.map((f) => f.path), ...(diff?.files.filter((f) => f.change === "removed").map((f) => f.path) ?? [])];
-  const marks = Object.fromEntries((diff?.files ?? []).map((f) => [f.path, f.change]));
+  const fileUrl = (path: string) => `${base}/file?${new URLSearchParams({ path })}`;
+  const { globalName, globalLatest } = request;
+  const before = (path: string) => (globalName && globalLatest
+    ? `/bff/api/skills/library/${globalName}/file?${new URLSearchParams({ path, version: String(globalLatest) })}`
+    : null);
   const taken = clash && asName === request.name;
 
   async function approve() {
@@ -50,10 +48,7 @@ export function RequestReview({ request, clash, onDone }: { request: PublishRequ
   return (
     <section aria-label={`Review ${request.name}`} className="flex flex-col gap-3 pt-2">
       {!diff ? <PanelLoading failed={failed} onRetry={reload} rows={2} /> : (
-        <div className="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
-          <SkillFileTree paths={paths} selected={path} onSelect={setPath} marks={marks} />
-          {changed ? <SkillDiff files={[changed]} /> : <SkillPreview path={path} text={text} />}
-        </div>
+        <SkillFiles paths={paths} fileUrl={fileUrl} diff={{ files: diff.files, urls: (path) => ({ before: before(path), after: fileUrl(path) }) }} />
       )}
       <div className="flex flex-wrap items-end gap-2">
         <div className="flex min-w-48 flex-1 flex-col gap-1.5">
@@ -65,7 +60,7 @@ export function RequestReview({ request, clash, onDone }: { request: PublishRequ
           />
         </div>
         <Button onClick={() => setRejecting(true)}>Reject</Button>
-        <Button variant="primary" busy={busy} disabled={taken || !NAME.test(asName)} onClick={approve}>Approve</Button>
+        <Button variant="primary" busy={busy} disabled={taken || !isSkillName(asName)} onClick={approve}>Approve</Button>
       </div>
       <p className="h-4 text-[12px] text-amber-muted">{taken && "Taken in the library"}</p>
       <Modal open={rejecting} onClose={() => setRejecting(false)} title={`Reject ${request.name}?`}>

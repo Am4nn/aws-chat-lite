@@ -9,9 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { panelInput } from "@/components/ui/Field";
 import { PanelLoading } from "@/components/ui/PanelLoading";
 import { DeprecatedBadge } from "@/components/skills/shared/DeprecatedBadge";
-import { SkillFileTree } from "@/components/skills/shared/SkillFileTree";
-import { SkillPreview } from "@/components/skills/shared/SkillPreview";
-import { useSkillText } from "@/components/skills/shared/useSkillText";
+import { SkillFiles } from "@/components/skills/SkillFiles";
 import { InstallDialog } from "./InstallDialog";
 
 /**
@@ -23,7 +21,6 @@ export function LibrarySkillPage({ roomId, name, agents, taken, canInstall, onBa
   onBack: () => void; onInstalled: (skill: RoomSkill) => void;
 }) {
   const [picked, setPicked] = useState<number | null>(null);
-  const [path, setPath] = useState("SKILL.md");
   const [installing, setInstalling] = useState(false);
   const base = `/bff/api/skills/library/${name}`;
   const { data: fetched, failed, reload } = useRoomData<LibrarySkillDetail>(picked === null ? base : `${base}?version=${picked}`);
@@ -31,12 +28,7 @@ export function LibrarySkillPage({ roomId, name, agents, taken, canInstall, onBa
   const [data, setData] = useState(fetched);
   if (fetched && fetched !== data) setData(fetched);
   const version = picked ?? data?.skill.latest;
-  const text = useSkillText(data && version ? `${base}/file?${new URLSearchParams({ path, version: String(version) })}` : null);
-
-  function pick(v: number) {
-    setPicked(v);
-    setPath("SKILL.md");
-  }
+  const fileUrl = (path: string) => `${base}/file?${new URLSearchParams({ path, version: String(version) })}`;
 
   return (
     <div className="flex flex-col gap-4">
@@ -72,7 +64,7 @@ export function LibrarySkillPage({ roomId, name, agents, taken, canInstall, onBa
           <div className="flex items-end gap-2">
             <div className="flex flex-1 flex-col gap-1.5">
               <label htmlFor="library-version" className="text-xs font-medium text-text-3">Version</label>
-              <select id="library-version" value={version} onChange={(e) => pick(Number(e.target.value))} className={`${panelInput} h-9 font-mono`}>
+              <select id="library-version" value={version} onChange={(e) => setPicked(Number(e.target.value))} className={`${panelInput} h-9 font-mono`}>
                 {data.versions.map((v) => (
                   <option key={v.version} value={v.version}>v{v.version}{v.version === data.skill.latest ? " · latest" : ""} · {v.createdBy}</option>
                 ))}
@@ -82,8 +74,7 @@ export function LibrarySkillPage({ roomId, name, agents, taken, canInstall, onBa
               <Button variant="primary" onClick={() => setInstalling(true)}><Download aria-hidden="true" size={14} />Install</Button>
             )}
           </div>
-          <SkillFileTree paths={data.files.map((f) => f.path)} selected={path} onSelect={setPath} />
-          <SkillPreview path={path} text={text} />
+          <SkillFiles key={version} paths={data.files.map((f) => f.path)} fileUrl={fileUrl} />
           <InstallDialog
             open={installing} roomId={roomId} name={name} versions={data.versions.map((v) => v.version)} version={version!}
             agents={agents} taken={taken} onClose={() => setInstalling(false)}

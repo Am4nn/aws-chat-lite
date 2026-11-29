@@ -18,7 +18,7 @@ export function SkillDraftCard({ roomId, input, canReview }: { roomId: string; i
         <p className="text-[12.5px] text-amber-muted">Drafted in a thread with private content: models kept from private content won&apos;t get it.</p>
       )}
       {canReview
-        ? <SkillFiles files={files} fileUrl={(path) => `${draft}/file?path=${encodeURIComponent(path)}`} />
+        ? <SkillFiles paths={files.map((f) => f.path)} fileUrl={(path) => `${draft}/file?path=${encodeURIComponent(path)}`} />
         : <p className="break-words font-mono text-[12px] text-amber-muted">{files.map((f) => f.path).join(", ")}</p>}
     </div>
   );

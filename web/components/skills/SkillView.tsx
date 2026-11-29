@@ -3,9 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Globe, Pencil, Trash2 } from "lucide-react";
+import { ChevronLeft, Globe, Lock, Pencil, Trash2 } from "lucide-react";
 import { bff, errorText } from "@/lib/client/bff";
-import { isText, skillHref, skillsApi, skillsHref } from "@/lib/client/skills";
+import { PRIVATE_SKILL, skillHref, skillsApi, skillsHref } from "@/lib/client/skills";
 import type { Agent, Member, SkillDetail } from "@/lib/types";
 import { Confirm } from "@/components/overlays/Confirm";
 import { Modal } from "@/components/overlays/Modal";
@@ -22,7 +22,7 @@ import { SkillVersions } from "./SkillVersions";
 /**
  * One skill's page: its files at the version in use (or the one being looked at), what it needs, which agents use it,
  * and its versions. Owners and admins edit a room's own skill, share it to the library, switch agents, go back a
- * version and delete it; an installed library skill offers its newer versions instead.
+ * version and delete it; an installed library skill offers its newer versions instead, and can be uninstalled.
  */
 export function SkillView({ roomId, detail, viewing, agents, members, canManage }: {
   roomId: string; detail: SkillDetail; viewing?: number; agents: Agent[]; members: Member[]; canManage: boolean;
@@ -34,14 +34,14 @@ export function SkillView({ roomId, detail, viewing, agents, members, canManage 
   const { skill, files } = detail;
   const shown = viewing ?? skill.pinned;
   const own = skill.source === "room";
-  const editable = files.every((f) => isText(f.type));
+  const removal = own ? "Delete skill" : "Uninstall";
   const api = `${skillsApi(roomId)}/${skill.name}`;
   const losing = skill.agents.length;
 
   async function remove() {
     try {
       await bff(api, { method: "DELETE", body: {} });
-      toast(`${skill.name} deleted`);
+      toast(own ? `${skill.name} deleted` : `${skill.name} uninstalled`);
       navigate(skillsHref(roomId), { replace: true });
     } catch (e) {
       toast(errorText(e), "error");
@@ -62,17 +62,20 @@ export function SkillView({ roomId, detail, viewing, agents, members, canManage 
             <p className="flex items-center gap-2 font-mono text-[11.5px] text-text-3">
               v{skill.pinned}
               {skill.source === "global" && <Globe role="img" aria-label="From the library" size={12} />}
+              {skill.private && <Hint text={PRIVATE_SKILL} mark={<Lock aria-hidden="true" size={12} className="text-text-3" />} />}
               {shown !== skill.pinned && <span className="rounded-md bg-surface-3 px-1.5 py-px font-sans text-text-2">Viewing v{shown}</span>}
             </p>
           </div>
-          {canManage && own && (
+          {canManage && (
             <span className="flex items-center gap-1">
-              <ShareToLibraryButton roomId={roomId} name={skill.name} />
-              {editable
-                ? <Link href={`${skillHref(roomId, skill.name)}/edit`} className={buttonClass()}><Pencil aria-hidden="true" size={14} />Edit</Link>
-                : <Hint text="It holds files that aren't text, so it can't be edited here." />}
+              {own && (
+                <>
+                  <ShareToLibraryButton roomId={roomId} name={skill.name} />
+                  <Link href={`${skillHref(roomId, skill.name)}/edit`} className={buttonClass()}><Pencil aria-hidden="true" size={14} />Edit</Link>
+                </>
+              )}
               <button
-                onClick={() => setDeleting(true)} aria-label="Delete skill" title="Delete skill"
+                onClick={() => setDeleting(true)} aria-label={removal} title={removal}
                 className="grid size-9 place-items-center rounded-[10px] text-text-3 transition-[background-color,color,scale] hover:bg-danger-wash hover:text-danger active:scale-90"
               >
                 <Trash2 aria-hidden="true" size={15} />
@@ -83,14 +86,15 @@ export function SkillView({ roomId, detail, viewing, agents, members, canManage 
       </div>
 
       {canManage && <UpdateBanner roomId={roomId} skill={skill} onUpdated={() => router.refresh()} />}
-      <SkillFiles key={shown} files={files} fileUrl={(path) => `${api}/file?path=${encodeURIComponent(path)}&version=${shown}`} />
+      <SkillFiles key={shown} paths={files.map((f) => f.path)} fileUrl={(path) => `${api}/file?path=${encodeURIComponent(path)}&version=${shown}`} />
       <SkillNeeds skill={skill} />
       <SkillUsedBy roomId={roomId} skill={skill} agents={agents} canManage={canManage} />
       <SkillVersions roomId={roomId} detail={detail} shown={shown} members={members} canRollBack={canManage && own} />
 
-      <Modal open={deleting} onClose={() => setDeleting(false)} title={`Delete ${skill.name}?`}>
-        <Confirm action="Delete skill" onCancel={() => setDeleting(false)} onConfirm={remove}>
-          {losing > 0 && `${losing} ${losing === 1 ? "agent loses" : "agents lose"} it. `}Every version is deleted. This can&apos;t be undone.
+      <Modal open={deleting} onClose={() => setDeleting(false)} title={`${own ? "Delete" : "Uninstall"} ${skill.name}?`}>
+        <Confirm action={removal} onCancel={() => setDeleting(false)} onConfirm={remove}>
+          {losing > 0 && `${losing} ${losing === 1 ? "agent loses" : "agents lose"} it. `}
+          {own ? "Every version is deleted. This can't be undone." : "The library keeps it, so it can be installed again."}
         </Confirm>
       </Modal>
     </>

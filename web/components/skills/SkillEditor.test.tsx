@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bff } from "@/lib/client/bff";
+import { bff, BffError } from "@/lib/client/bff";
 import { NEW_SKILL_MD, readSkillDraft, saveSkillDraft } from "@/lib/client/skills";
 import { roomSkill } from "./fixtures";
 import { SkillEditor } from "./SkillEditor";
 
-const fake = vi.hoisted(() => ({ navigate: vi.fn(), toast: vi.fn() }));
+const fake = vi.hoisted(() => ({ navigate: vi.fn(), toast: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: fake.refresh }) }));
 vi.mock("@/lib/client/bff", async (original) => ({ ...await original<object>(), bff: vi.fn() }));
 vi.mock("@/components/shell/NavPending", () => ({ useNavigate: () => fake.navigate }));
 vi.mock("@/components/overlays/Toast", () => ({ useToast: () => fake.toast }));
@@ -85,7 +86,7 @@ describe("SkillEditor", () => {
     expect(save.disabled).toBe(false);
     await act(async () => fireEvent.click(save));
     expect(bff).toHaveBeenCalledWith("/bff/api/rooms/r1/skills/pr-review", {
-      method: "PUT", body: { files: { ...FILES, "SKILL.md": "---\nname: pr-review\n---\nMore steps" } },
+      method: "PUT", body: { files: { ...FILES, "SKILL.md": "---\nname: pr-review\n---\nMore steps" }, base: 3 },
     });
     expect(fake.toast).toHaveBeenCalledWith("Saved pr-review v4");
     expect(fake.navigate).toHaveBeenCalledWith("/r/r1/skill/pr-review");
@@ -98,6 +99,18 @@ describe("SkillEditor", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save version" })));
     expect(fake.toast).toHaveBeenCalledWith("Something went wrong.", "error");
     expect(readSkillDraft("r1", "pr-review")?.files["SKILL.md"]).toBe("changed");
+  });
+
+  it("says when someone saved a newer version first, keeps the edits, and offers to reload", async () => {
+    vi.mocked(bff).mockRejectedValueOnce(new BffError(409, "Someone saved a newer version of pr-review. Reload to see it."));
+    editExisting();
+    type("SKILL.md", "mine");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save version" })));
+    expect(screen.getByRole("alert").textContent).toContain("Someone saved a newer version of pr-review.");
+    expect(fake.toast).not.toHaveBeenCalled();
+    expect(readSkillDraft("r1", "pr-review")?.files["SKILL.md"]).toBe("mine");
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    expect(fake.refresh).toHaveBeenCalled();
   });
 
   it("keeps unsaved edits in the browser and brings them back, until discarded", () => {
@@ -115,7 +128,9 @@ describe("SkillEditor", () => {
   it("says when restored edits were made on an older version", () => {
     saveSkillDraft("r1", "pr-review", { base: 2, files: { "SKILL.md": "old edit" }, folders: [] });
     editExisting();
-    expect(screen.getByText("Restored your unsaved changes to v2.")).toBeTruthy();
+    expect(screen.getByText(
+      "Restored the changes you hadn't saved when this skill was at v2. v3 has been saved since: saving now replaces it with your files.",
+    )).toBeTruthy();
   });
 
   it("indents with Tab, and lets Tab move on after Escape", () => {

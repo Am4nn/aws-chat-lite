@@ -2,12 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import { bff, errorText } from "@/lib/client/bff";
+import { isSkillName } from "@/lib/client/skills";
 import type { Agent, RoomSkill } from "@/lib/types";
 import { Modal } from "@/components/overlays/Modal";
 import { Button } from "@/components/ui/Button";
 import { panelInput } from "@/components/ui/Field";
 
-const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const asSlug = (typed: string) => typed.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 
 type Props = {
@@ -33,7 +33,8 @@ function InstallForm({ roomId, name, versions, version: initial, agents, taken, 
   const [asName, setAsName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const nameOk = !clash || (NAME.test(asName) && !taken.includes(asName));
+  const nameOk = !clash || (isSkillName(asName) && !taken.includes(asName));
+  const latest = Math.max(...versions);
 
   const toggle = (agentId: string) =>
     setAgentIds((ids) => (ids.includes(agentId) ? ids.filter((id) => id !== agentId) : [...ids, agentId]));
@@ -57,7 +58,7 @@ function InstallForm({ roomId, name, versions, version: initial, agents, taken, 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="install-version" className="text-xs font-medium text-text-3">Version</label>
         <select id="install-version" value={version} onChange={(e) => setVersion(Number(e.target.value))} className={`${panelInput} h-10 font-mono`}>
-          {versions.map((v) => <option key={v} value={v}>v{v}{v === versions[0] ? " · latest" : ""}</option>)}
+          {versions.map((v) => <option key={v} value={v}>v{v}{v === latest ? " · latest" : ""}</option>)}
         </select>
       </div>
       {clash && (

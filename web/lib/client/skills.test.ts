@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bff } from "./bff";
-import { isMarkdown, isText, missingTools, readSkillDraft, saveSkillDraft, splitFrontmatter, uploadSkillZip } from "./skills";
+import { isMarkdown, isSkillName, missingTools, readSkillDraft, saveSkillDraft, splitFrontmatter, uploadSkillZip } from "./skills";
 
 vi.mock("./bff", () => ({ bff: vi.fn() }));
 
@@ -28,9 +28,12 @@ describe("file kinds", () => {
     expect(isMarkdown("docs/Guide.MARKDOWN")).toBe(true);
     expect(isMarkdown("run.py")).toBe(false);
   });
-  it("knows text by its type", () => {
-    for (const t of ["text/markdown", "text/x-python", "application/json", "application/x-sh", "application/yaml"]) expect(isText(t), t).toBe(true);
-    for (const t of ["image/png", "application/octet-stream", "application/zip"]) expect(isText(t), t).toBe(false);
+});
+
+describe("isSkillName", () => {
+  it("takes the server's slug rule: runs of a-z and 0-9 joined by single dashes, up to 64", () => {
+    for (const ok of ["pr-review", "a", "v2-notes", "x".repeat(64)]) expect(isSkillName(ok), ok).toBe(true);
+    for (const bad of ["", "-a", "a-", "a--b", "A", "a_b", "x".repeat(65)]) expect(isSkillName(bad), bad).toBe(false);
   });
 });
 

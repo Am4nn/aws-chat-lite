@@ -45,6 +45,21 @@ describe("InstallDialog", () => {
     });
   });
 
+  it("calls the highest version the latest, whatever order the versions come in", () => {
+    open({ versions: [1, 2, 3], version: 3 });
+    const options = [...(screen.getByRole("combobox", { name: "Version" }) as HTMLSelectElement).options].map((o) => o.textContent);
+    expect(options).toEqual(["v1", "v2", "v3 · latest"]);
+  });
+
+  it("takes a local name only by the server's rule", () => {
+    open({ taken: ["pr-review"] });
+    const install = screen.getByRole("button", { name: "Install" }) as HTMLButtonElement;
+    fireEvent.change(screen.getByRole("textbox", { name: "Name in this room" }), { target: { value: "pr--review" } });
+    expect(install.disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "Name in this room" }), { target: { value: "pr-review-" } });
+    expect(install.disabled).toBe(true);
+  });
+
   it("asks for a local name when the room already uses this one", async () => {
     mockedBff.mockResolvedValue({ skill: { ...installed, name: "pr-review-2" } });
     open({ taken: ["pr-review"] });
