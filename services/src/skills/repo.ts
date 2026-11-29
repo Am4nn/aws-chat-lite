@@ -46,7 +46,8 @@ function folder(files: Record<string, string>) {
   return { text, skill: parseSkillMd(text["SKILL.md"]!), manifest: Object.entries(text).map(([path, t]) => skillFile(path, t)) };
 }
 
-const note = (roomId: string, user: User, detail: string) =>
+/** A line in the room's activity log for a change to its skills. */
+export const noteSkill = (roomId: string, user: User, detail: string) =>
   auditRepo().record(roomId, { at: new Date().toISOString(), actor: user.username, kind: "skill", detail });
 
 /** Objects of a deleted skill; nothing points at them any more, so losing this cleanup only costs storage. */
@@ -235,7 +236,7 @@ export function skillsRepo() {
         unused(skillId, 1);
         throw e;
       }
-      await note(roomId, user, `created skill ${name}`);
+      await noteSkill(roomId, user, `created skill ${name}`);
       return view(item, 1, []);
     },
 
@@ -295,7 +296,7 @@ export function skillsRepo() {
         if (conditionFailed(e)) throw changed(name);
         throw e;
       }
-      await note(roomId, user, `saved ${name} v${n}`);
+      await noteSkill(roomId, user, `saved ${name} v${n}`);
       return saved;
     },
 
@@ -330,7 +331,7 @@ export function skillsRepo() {
       for (const agent of moved) await (agentIds.includes(agent.agentId) ? grant(roomId, agent, name) : revoke(roomId, agent, name));
       if (moved.length) {
         const names = agents.filter((a) => agentIds.includes(a.agentId)).map((a) => `@${a.name}`);
-        await note(roomId, user, `gave ${name} to ${names.join(", ") || "no agents"}`);
+        await noteSkill(roomId, user, `gave ${name} to ${names.join(", ") || "no agents"}`);
       }
     },
 
@@ -373,7 +374,7 @@ export function skillsRepo() {
         const keys = (await versions(item.skillId)).flatMap((v) => v.files.map((f) => skillObjectKey(item.skillId, v.version, f.path)));
         await discard(keys);
       }
-      await note(roomId, user, `deleted skill ${name}`);
+      await noteSkill(roomId, user, `deleted skill ${name}`);
     },
 
     async rollback(user: User, roomId: string, name: string, n: number): Promise<void> {
@@ -381,7 +382,7 @@ export function skillsRepo() {
       const item = await found(roomId, name);
       if (item.source !== "room") throw new ValidationError("An installed skill changes version by updating it from the library.");
       await repin(roomId, item, n);
-      await note(roomId, user, `pinned ${name} to v${n}`);
+      await noteSkill(roomId, user, `pinned ${name} to v${n}`);
     },
 
     /**
@@ -402,7 +403,7 @@ export function skillsRepo() {
         (i) => new Conflict(`${full(named[i]!)}, so nothing was installed.`),
       );
       const given = named.length ? ` for ${named.map((a) => `@${a.name}`).join(", ")}` : "";
-      await note(roomId, user, `installed ${global.name} v${n} from the library${asName === global.name ? "" : ` as ${asName}`}${given}`);
+      await noteSkill(roomId, user, `installed ${global.name} v${n} from the library${asName === global.name ? "" : ` as ${asName}`}${given}`);
       return view(item, global.latest, named.map((a) => ({ ...a, skills: [asName] })));
     },
 
@@ -412,7 +413,7 @@ export function skillsRepo() {
       const item = await found(roomId, name);
       if (item.source !== "global") throw new ValidationError("Only a skill installed from the library is updated; roll your own skill back instead.");
       await repin(roomId, item, n);
-      await note(roomId, user, `updated ${name} from v${item.pinned} to v${n}`);
+      await noteSkill(roomId, user, `updated ${name} from v${item.pinned} to v${n}`);
     },
   };
 }

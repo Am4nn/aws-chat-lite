@@ -1,26 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { DeleteCommand, GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
-import { auditRepo } from "../audit/repo.js";
+import { GetCommand } from "@aws-sdk/lib-dynamodb";
 import type { User } from "../lib/auth.js";
 import { docClient, tableName, withoutKeys } from "../lib/db.js";
 import { NotFound, ValidationError } from "../lib/errors.js";
 import { skillDraftKey } from "../lib/keys.js";
-import { parseSkillMd, renameSkillMd, skillFile, validateTree, type RoomSkill, type SkillFile } from "./model.js";
-import { requireManager, skillsRepo } from "./repo.js";
+import { draftTexts, dropDraft, writeDraft, type Draft } from "./draft-store.js";
+import { parseSkillMd, renameSkillMd, skillFile, validateTree, type RoomSkill } from "./model.js";
+import { noteSkill, requireManager, skillsRepo } from "./repo.js";
 import { fetchFolder } from "./github-import.js";
-import { draftObjectKey, findBytes, findText, presignZipUpload, putFiles, zipKey } from "./storage.js";
+import { draftObjectKey, findBytes, findText, presignZipUpload, zipKey } from "./storage.js";
 import { unzipSkill } from "./zip.js";
 
-/** As long as the bucket keeps a draft's files. */
-const DRAFT_DAYS = 30;
 const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const FROM = { zip: "a .zip", github: "GitHub", agent: "an agent" } as const;
-
-type Draft = { roomId: string; name: string; description: string; files: SkillFile[]; by: string; source: keyof typeof FROM; ttl: number };
+const FROM: Record<Draft["source"], string> = { zip: "a .zip", github: "GitHub", agent: "an agent" };
 
 const gone = () => new NotFound("That draft is gone; upload the skill again.");
-const note = (roomId: string, user: User, detail: string) =>
-  auditRepo().record(roomId, { at: new Date().toISOString(), actor: user.username, kind: "skill", detail });
 
 /**
  * Skills that arrive as a folder (a zip today) become a draft first: unpacked, checked and stored apart from the
@@ -43,10 +37,7 @@ export function draftsRepo() {
     const text = validateTree(folder);
     const { name, description } = parseSkillMd(text["SKILL.md"]!);
     const files = Object.entries(text).map(([path, t]) => skillFile(path, t));
-    const draftId = randomUUID();
-    await putFiles((path) => draftObjectKey(draftId, path), text, files);
-    const draft: Draft = { roomId, name, description, files, by: user.username, source, ttl: Math.floor(Date.now() / 1000) + DRAFT_DAYS * 86_400 };
-    await db.send(new PutCommand({ TableName, Item: { ...skillDraftKey(draftId), ...draft } }));
+    const draftId = await writeDraft({ roomId, name, description, files, by: user.username, source }, text);
     return { draftId, files, name, description };
   }
 
@@ -88,21 +79,20 @@ export function draftsRepo() {
     /** A new room skill, by whoever made the draft and approved by the caller, under `asName` when its own is taken. */
     async approve(user: User, roomId: string, draftId: string, asName?: string): Promise<RoomSkill> {
       const draft = await decidable(user, roomId, draftId);
-      const texts = await Promise.all(draft.files.map((f) => findText(draftObjectKey(draftId, f.path))));
-      if (texts.includes(null)) throw gone();
-      const files = Object.fromEntries(draft.files.map((f, i) => [f.path, texts[i]!]));
+      const files = await draftTexts(draftId, draft.files);
+      if (!files) throw gone();
       if (asName) files["SKILL.md"] = renameSkillMd(files["SKILL.md"]!, asName);
       const skill = await skillsRepo().createRoomSkill(user, roomId, files, { createdBy: draft.by, approvedBy: user.username });
-      await db.send(new DeleteCommand({ TableName, Key: skillDraftKey(draftId) }));
-      await note(roomId, user, `approved the ${skill.name} draft from ${FROM[draft.source]}`);
+      await dropDraft(draftId);
+      await noteSkill(roomId, user, `approved the ${skill.name} draft from ${FROM[draft.source]}`);
       return skill;
     },
 
     /** Its files expire with the bucket's rule for drafts. */
     async discard(user: User, roomId: string, draftId: string): Promise<void> {
       const draft = await decidable(user, roomId, draftId);
-      await db.send(new DeleteCommand({ TableName, Key: skillDraftKey(draftId) }));
-      await note(roomId, user, `discarded the ${draft.name} draft from ${FROM[draft.source]}`);
+      await dropDraft(draftId);
+      await noteSkill(roomId, user, `discarded the ${draft.name} draft from ${FROM[draft.source]}`);
     },
   };
 }

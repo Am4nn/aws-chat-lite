@@ -20,8 +20,10 @@ vi.mock("./zip.js", () => ({
   unzipSkill: (bytes: Uint8Array) => Object.entries(JSON.parse(Buffer.from(bytes).toString()) as Record<string, string>)
     .map(([path, text]) => ({ path, bytes: new TextEncoder().encode(text) })),
 }));
-vi.mock("./repo.js", () => ({ requireManager: room.requireManager, skillsRepo: () => ({ createRoomSkill: skills.create }) }));
-vi.mock("../audit/repo.js", () => ({ auditRepo: () => ({ record: room.audit }) }));
+vi.mock("./repo.js", () => ({
+  requireManager: room.requireManager, skillsRepo: () => ({ createRoomSkill: skills.create }),
+  noteSkill: (roomId: string, _user: unknown, detail: string) => room.audit(roomId, { detail }),
+}));
 vi.mock("./github-import.js", () => github);
 
 Object.assign(process.env, { TABLE_NAME: "t", AWS_REGION: "us-east-1" });

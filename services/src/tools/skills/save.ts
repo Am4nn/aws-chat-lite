@@ -1,5 +1,5 @@
 import { Forbidden, NotFound, ValidationError } from "../../lib/errors.js";
-import { agentDraftTexts, dropAgentDraft, saveAgentDraft } from "../../skills/agent-drafts.js";
+import { draftTexts, dropDraft, writeDraft } from "../../skills/draft-store.js";
 import { parseSkillMd, skillFile, validateTree, type RoomSkill, type SkillFile } from "../../skills/model.js";
 import { skillsRepo } from "../../skills/repo.js";
 import { answer, refusal } from "../answer.js";
@@ -73,7 +73,7 @@ export const SKILL_SAVE: Tool = {
     const skill = await target(name, env);
     const files = Object.entries(text).map(([path, t]) => skillFile(path, t));
     const { roomId, agentName, tainted } = env.room;
-    const draftId = await saveAgentDraft({ roomId, name, description, by: `@${agentName}`, private: tainted }, text, files);
+    const draftId = await writeDraft({ roomId, name, description, files, by: `@${agentName}`, source: "agent", ...(tainted && { private: true }) }, text);
     return {
       name, ...(typeof input.change === "string" && input.change && { change: input.change }), draftId, files,
       ...(skill && { base: skill.latest }), ...(tainted && { private: true }),
@@ -83,17 +83,17 @@ export const SKILL_SAVE: Tool = {
     if (!env.approver) throw new Forbidden("A skill needs an owner's or admin's approval.");
     const name = String(input.name);
     const draftId = String(input.draftId);
-    const text = await agentDraftTexts(draftId, input.files as SkillFile[]);
+    const text = await draftTexts(draftId, input.files as SkillFile[]);
     if (!text) throw new NotFound("That draft expired; save the skill again.");
     const by = { createdBy: `@${env.room.agentName}`, approvedBy: env.approver.username, ...(input.private === true && { private: true }) };
     const repo = skillsRepo();
     if (input.base === undefined) {
       await repo.createRoomSkill(env.approver, env.room.roomId, text, by);
-      await dropAgentDraft(draftId);
+      await dropDraft(draftId);
       return `Added the skill ${name}. Only the agents an owner or admin gives it to can use it.`;
     }
     const { version } = await repo.saveVersion(env.approver, env.room.roomId, name, text, by, Number(input.base));
-    await dropAgentDraft(draftId);
+    await dropDraft(draftId);
     return `Saved ${name} v${version}.`;
   }),
 };
