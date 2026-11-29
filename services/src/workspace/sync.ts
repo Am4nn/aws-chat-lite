@@ -2,7 +2,7 @@ import type { ListedFile } from "../sandbox/sandbox.js";
 import type { Listing } from "../sandbox/scripts.js";
 import { MAX_ROOM_FILE_BYTES, MAX_ROOM_FILES, OVER_QUOTA, ROOM_FILES_BYTES, TOO_MANY } from "./limits.js";
 import { pathClash, workspacePath } from "./paths.js";
-import type { FileAuthor, Manifest, RoomFile } from "./types.js";
+import type { FileAuthor, Manifest, RoomFile, Scaffolding } from "./types.js";
 
 /**
  * Room files that changed since the session last synced, and the ones the room no longer has. Removes go first, so a
@@ -38,10 +38,15 @@ function isUsableName(path: string): boolean {
 export const quotaNote = (path: string, refusal: string): string =>
   refusal === TOO_MANY ? `${path} wasn't saved: a room keeps 1,000 files at most.` : `${path} wasn't saved: the room's files would pass 100 MB.`;
 
+/** The content hash of each file the sandbox holds that isn't a room file: before any code runs, its own scaffolding. */
+export const scaffoldingOf = (listing: Listing, loaded: Manifest): Scaffolding =>
+  Object.fromEntries(listing.files.filter((f) => !loaded[f.path]).map((f) => [f.path, f.sha256]));
+
 /**
  * What to save to the room and what to delete from it after a sandbox step; anything refused comes back as a note.
  * Deletes are applied first and counted against the limits first, so a rename in a full room keeps its file. A file
- * the listing couldn't read, or one in a folder it couldn't read, is neither saved nor deleted.
+ * the listing couldn't read, or one in a folder it couldn't read, is neither saved nor deleted. The sandbox's own
+ * scaffolding is saved only once code changes it; a room file at the same path is always the room's.
  */
 export function pushPlan(
   listing: Listing,
@@ -49,6 +54,7 @@ export function pushPlan(
   known: (path: string) => number | undefined,
   index: Map<string, RoomFile>,
   usage: { bytes: number; count: number },
+  scaffolding: Scaffolding,
 ): { put: ListedFile[]; remove: { path: string; v: number }[]; notes: string[] } {
   const notes = [
     ...listing.badNames.map((name) => `${name} wasn't saved: its name isn't valid UTF-8.`),
@@ -78,7 +84,8 @@ export function pushPlan(
   const roomPaths = [...inRoom];
 
   const put: ListedFile[] = [];
-  const changed = listing.files.filter((f) => loaded[f.path]?.sha256 !== f.sha256).sort((a, b) => (a.path < b.path ? -1 : 1));
+  const unchanged = (f: ListedFile) => (loaded[f.path] ? loaded[f.path]!.sha256 : scaffolding[f.path]) === f.sha256;
+  const changed = listing.files.filter((f) => !unchanged(f)).sort((a, b) => (a.path < b.path ? -1 : 1));
   for (const file of changed) {
     const existing = index.get(file.path);
     const projected = bytes - (existing?.size ?? 0) + file.size;

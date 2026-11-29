@@ -30,6 +30,8 @@ function memorySandbox() {
   const state = {
     onExec: async (_files: Files) => {}, goneOnExec: 0, allowInternet: true,
     listing: (l: Listing): Listing | string => l,
+    /** Files a new session already holds in its working folder, as AgentCore's do. */
+    scaffolding: new Map<string, Uint8Array>(),
   };
   const session = (handle: string) => {
     const files = sessions.get(handle);
@@ -40,7 +42,7 @@ function memorySandbox() {
     async start(o) {
       log.starts.push({ internet: o.internet, lifetimeSec: o.lifetimeSec });
       const handle = `h${log.starts.length}`;
-      sessions.set(handle, new Map());
+      sessions.set(handle, new Map(state.scaffolding));
       return { handle, internet: o.internet && state.allowInternet };
     },
     async exec(handle, { code }) {
@@ -147,6 +149,9 @@ function memorySessions(onCreate?: (items: Map<string, Session>) => void) {
     },
     async copiedSkills(runId, skills) {
       items.set(runId, { ...items.get(runId)!, skills });
+    },
+    async sawScaffolding(runId, scaffolding) {
+      items.set(runId, { ...items.get(runId)!, scaffolding });
     },
     async save(runId, synced, latest) {
       const { ran: _r, done: _d, ...rest } = items.get(runId)!;
@@ -458,7 +463,7 @@ describe("runSandbox", () => {
       const { box, store, run } = await setup();
       const exec = box.sandbox.exec;
       box.sandbox.exec = async (handle, o) => {
-        if (o.code === LIST_CODE) throw new SandboxGone(handle);
+        if (o.code === LIST_CODE && box.log.execs > 0) throw new SandboxGone(handle);
         return exec(handle, o);
       };
       const result = await run();
@@ -512,6 +517,50 @@ describe("runSandbox", () => {
       expect((await run()).synced.notes)
         .toEqual(["out/x wasn't saved: it clashes with out in the room files, and a file and a folder can't share a name."]);
       expect(room.bodyOf("out")).toBe("bea's file");
+    });
+  });
+
+  describe("the sandbox's own files", () => {
+    const scaffolded = async () => {
+      const s = await setup();
+      s.box.state.scaffolding = new Map([["package.json", text("{}")], ["package-lock.json", text("{\"lockfileVersion\":3}")]]);
+      return s;
+    };
+
+    it("stay out of the room, and the session record remembers them", async () => {
+      const { box, room, store, run } = await scaffolded();
+      box.state.onExec = async (files) => void files.set("sales.csv", text("q1,10"));
+      expect((await run()).synced.written).toEqual(["sales.csv"]);
+      expect(room.index.has("package.json")).toBe(false);
+      expect(store.items.get(RUN.runId)?.scaffolding).toEqual({ "package.json": sha(text("{}")), "package-lock.json": sha(text("{\"lockfileVersion\":3}")) });
+    });
+
+    it("are saved once code changes them", async () => {
+      const { box, room, run } = await scaffolded();
+      await run();
+      box.state.onExec = async (files) => void files.set("package.json", text("{\"type\":\"module\"}"));
+      expect((await run()).synced.written).toEqual(["package.json"]);
+      expect(room.bodyOf("package.json")).toBe("{\"type\":\"module\"}");
+    });
+
+    it("never hide the room's own file at the same path", async () => {
+      const { box, room, run } = await scaffolded();
+      await room.upload("package.json", "{\"name\":\"mine\"}");
+      box.state.onExec = async (files) => void files.set("package.json", text("{\"name\":\"mine 2\"}"));
+      expect((await run()).synced.written).toEqual(["package.json"]);
+      expect(room.bodyOf("package.json")).toBe("{\"name\":\"mine 2\"}");
+    });
+
+    it("are recorded before the code runs, so a step retried after its code ran still saves what the code made", async () => {
+      const { box, room, store, run } = await scaffolded();
+      box.state.onExec = async (files) => void files.set("out.txt", text("made"));
+      const save = store.sessions.save;
+      store.sessions.save = async () => { throw new Error("DynamoDB is having a moment"); };
+      await expect(run()).rejects.toThrow("DynamoDB");
+      store.sessions.save = save;
+
+      expect((await run(shell(), { at: 1 })).synced.written).toEqual(["out.txt"]);
+      expect(room.bodyOf("out.txt")).toBe("made");
     });
   });
 

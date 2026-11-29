@@ -16,8 +16,8 @@ import { MAX_ROOM_FILE_BYTES } from "./limits.js";
 import { capSynced, execText, toolOutput } from "./output.js";
 import { commitObject, QuotaError, roomFile, workspaceRepo, type WorkspaceRepo } from "./repo.js";
 import { deleteObjects, getBytes, newObjectKey, putBytes } from "./storage.js";
-import { keptNote, overwroteNote, pullPlan, pushPlan, quotaNote } from "./sync.js";
-import type { FileAuthor, FilesSynced, FilesUpdated, Manifest, RoomFile } from "./types.js";
+import { keptNote, overwroteNote, pullPlan, pushPlan, quotaNote, scaffoldingOf } from "./sync.js";
+import type { FileAuthor, FilesSynced, FilesUpdated, Manifest, RoomFile, Scaffolding } from "./types.js";
 
 type Result = { output: string; ok: boolean; synced: FilesSynced; ms: number };
 /**
@@ -30,10 +30,11 @@ type Ran = { step: number; ok: boolean; head: string; ms: number; pulledOver: Re
  * The run's one sandbox session (the `SANDBOX` item): what it last synced with the room, and its latest step, either
  * run (`ran`) or finished (`done`), so a retry of that step never runs its code twice. `offlineHere` is a room that
  * allows internet on a machine that runs every session offline. `skills` names the skill versions `.skills/` holds.
+ * `scaffolding` is set once the session's first code is about to run.
  */
 export type Session = {
   handle: string; internet: boolean; offlineHere: boolean; startedAt: string; synced: Manifest;
-  ran?: Ran; done?: Result & { step: number }; skills?: string;
+  ran?: Ran; done?: Result & { step: number }; skills?: string; scaffolding?: Scaffolding;
 };
 
 export interface SandboxDeps {
@@ -84,7 +85,7 @@ export function sessionStore() {
       return Item && {
         handle: String(Item.handle), internet: !!Item.internet, offlineHere: !!Item.offlineHere, startedAt: String(Item.startedAt),
         synced: Item.synced as Manifest, ran: Item.ran as Ran | undefined, done: Item.done as Session["done"],
-        skills: Item.skills as string | undefined,
+        skills: Item.skills as string | undefined, scaffolding: Item.scaffolding as Scaffolding | undefined,
       };
     },
     /** False when the run already has a session: a retried step that opened one while an earlier attempt also did. */
@@ -116,6 +117,17 @@ export function sessionStore() {
         await db.send(new UpdateCommand({
           TableName, Key: sessionKey(runId), UpdateExpression: "SET skills = :s", ConditionExpression: "attribute_exists(pk)",
           ExpressionAttributeValues: { ":s": skills },
+        }));
+      } catch (e) {
+        if (!conditionFailed(e)) throw e;
+      }
+    },
+    /** A session closed meanwhile stays closed. */
+    async sawScaffolding(runId: string, scaffolding: Scaffolding): Promise<void> {
+      try {
+        await db.send(new UpdateCommand({
+          TableName, Key: sessionKey(runId), UpdateExpression: "SET scaffolding = :s", ConditionExpression: "attribute_exists(pk)",
+          ExpressionAttributeValues: { ":s": scaffolding },
         }));
       } catch (e) {
         if (!conditionFailed(e)) throw e;
@@ -240,16 +252,32 @@ async function listing(box: Sandbox, handle: string): Promise<Listing | undefine
 }
 
 /**
+ * Records the sandbox's own files, which AgentCore writes into the working folder (package.json, package-lock.json)
+ * even when no code uses Node. Nothing says whether it writes them when the session starts or on its first call, so
+ * the record waits until the room files and skills are in, and the listing is itself a call: the last moment before
+ * code that makes files of its own. It is stored before that code runs, because a record retaken after a retried step's
+ * code ran would count the code's files as the sandbox's; a failed listing records nothing for the same reason.
+ */
+async function recordScaffolding(runId: string, handle: string, loaded: Manifest, box: Sandbox, deps: SandboxDeps): Promise<Scaffolding> {
+  const listed = await listing(box, handle);
+  const scaffolding = listed ? scaffoldingOf(listed, loaded) : {};
+  await deps.sessions.sawScaffolding(runId, scaffolding);
+  return scaffolding;
+}
+
+/**
  * Saves to the room what the code changed, deletes first. Each file is a new object, committed over the version the
  * room has now: the last write wins, with a note when that overwrote a version the run didn't know. A delete applies
  * only to the known version, so a newer one someone else wrote is kept. Anything about the files themselves that
  * stops a save is a note, never an error, since the code has already run.
  */
-async function push(run: RunRef, handle: string, loaded: Manifest, known: (path: string) => number | undefined, box: Sandbox, deps: SandboxDeps) {
+async function push(
+  run: RunRef, handle: string, loaded: Manifest, known: (path: string) => number | undefined, scaffolding: Scaffolding, box: Sandbox, deps: SandboxDeps,
+) {
   const listed = await listing(box, handle);
   if (!listed) return { synced: { ...noChanges(), notes: [LISTING_FAILED] }, updated: [], manifest: loaded };
   const [index, usage] = await Promise.all([deps.files.list(run.roomId), deps.files.usage(run.roomId)]);
-  const plan = pushPlan(listed, loaded, known, new Map(index.map((f) => [f.path, f])), usage);
+  const plan = pushPlan(listed, loaded, known, new Map(index.map((f) => [f.path, f])), usage, scaffolding);
   const manifest = { ...loaded };
   const synced: FilesSynced = { written: [], deleted: [], notes: plan.notes };
   const updated: RoomFile[] = [];
@@ -348,10 +376,12 @@ async function runInSession(
   }
   let ran = session.ran?.step === step ? session.ran : undefined;
   let loaded = session.synced;
+  let scaffolding = session.scaffolding;
   if (!ran) {
     if (signal?.aborted) return { ok: false, output: STOPPED_BEFORE, synced: noChanges(), ms: Date.now() - t0 };
     await copySkills(run, session, box, deps);
     const pulled = await pull(run.roomId, session, box, deps);
+    scaffolding ??= await recordScaffolding(run.runId, session.handle, pulled.manifest, box, deps);
     const started = Date.now();
     const result = await execute(session, call, box, signal);
     if (!result) return { ok: false, output: STOPPED_DURING, synced: noChanges(), ms: Date.now() - t0 };
@@ -370,7 +400,7 @@ async function runInSession(
   const known = (path: string) => (Object.hasOwn(pulledOver, path) ? pulledOver[path] : loaded[path]?.v);
   let pushed;
   try {
-    pushed = await push(run, session.handle, loaded, known, box, deps);
+    pushed = await push(run, session.handle, loaded, known, scaffolding ?? {}, box, deps);
   } catch (e) {
     if (!(e instanceof SandboxGone)) throw e;
     await forget(run.runId, session.handle, box, deps);

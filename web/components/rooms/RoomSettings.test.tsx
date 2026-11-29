@@ -27,6 +27,14 @@ function settings(onModeChange = vi.fn()) {
 const pressed = (label: string) => screen.getByRole("button", { name: label }).getAttribute("aria-pressed");
 
 describe("RoomSettings", () => {
+  it("shows the whole approvals label, with the mode buttons on a line of their own under it", () => {
+    settings();
+    const label = screen.getByText("Agent approvals");
+    expect(label.className).not.toContain("truncate");
+    expect(label.parentElement!.contains(screen.getByRole("group", { name: "Agent approvals" }))).toBe(false);
+    expect(label.parentElement!.contains(screen.getByRole("button", { name: /^Ask: / }))).toBe(true);
+  });
+
   it("switches the mode at once and sends one change, however often it is pressed while that is on its way", async () => {
     let answer!: (v: { approvalMode: ApprovalMode }) => void;
     vi.mocked(bff).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));

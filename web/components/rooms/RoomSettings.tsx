@@ -70,20 +70,23 @@ export function RoomSettings({ roomId, approvalTimeoutMin, approvalMode, postCap
   );
 }
 
+/** The modes sit on a line of their own: beside the label, the panel's width would cut the label short. */
 function ModeRow({ mode, manage, onPick }: { mode: ApprovalMode; manage: boolean; onPick: (mode: ApprovalMode) => void }) {
   return (
-    <div className="relative flex h-10 items-center gap-2 rounded-xl bg-surface-2 px-3 text-[12.5px] text-text-2">
-      <ShieldCheck aria-hidden="true" size={13} className="shrink-0 text-text-3" />
-      <span className="truncate">Agent approvals</span>
-      <Hint below text={MODE_HINT} />
-      <div role="group" aria-label="Agent approvals" className="-mr-1.5 ml-auto flex shrink-0 gap-0.5 rounded-lg bg-surface-3 p-0.5">
+    <div className="relative flex flex-col gap-1.5 rounded-xl bg-surface-2 px-3 pt-1 pb-3 text-[12.5px] text-text-2">
+      <div className="flex h-8 items-center gap-2">
+        <ShieldCheck aria-hidden="true" size={13} className="shrink-0 text-text-3" />
+        <span>Agent approvals</span>
+        <Hint below text={MODE_HINT} />
+      </div>
+      <div role="group" aria-label="Agent approvals" className="grid grid-cols-3 gap-0.5 rounded-lg bg-surface-3 p-0.5">
         {APPROVAL_MODES.map((m) => (
           <button
             key={m.mode}
             disabled={!manage}
             aria-pressed={m.mode === mode}
             onClick={() => m.mode !== mode && onPick(m.mode)}
-            className={`h-6 rounded-md px-2 text-xs transition-colors disabled:cursor-default ${
+            className={`h-7 rounded-md px-2 text-xs transition-colors disabled:cursor-default ${
               m.mode === mode ? "bg-surface-4 font-medium text-text" : "text-text-3 enabled:hover:text-text"
             }`}
           >

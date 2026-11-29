@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Listing } from "../sandbox/scripts.js";
-import { authorWho, keptNote, overwroteNote, pullPlan, pushPlan } from "./sync.js";
+import { authorWho, keptNote, overwroteNote, pullPlan, pushPlan, scaffoldingOf } from "./sync.js";
 import type { FileAuthor, Manifest, RoomFile } from "./types.js";
 
 const by: FileAuthor = { kind: "member", userId: "u", name: "bea" };
@@ -28,7 +28,7 @@ describe("pushPlan", () => {
   const none = { bytes: 0, count: 0 };
   const listing = (files: ReturnType<typeof listed>[], o: Partial<Listing> = {}): Listing => ({ files, unreadable: [], badNames: [], more: 0, ...o });
   const plan = (l: Listing | ReturnType<typeof listed>[], loaded: Manifest = {}, index: RoomFile[] = [], usage = none) =>
-    pushPlan(Array.isArray(l) ? listing(l) : l, loaded, (path) => loaded[path]?.v, new Map(index.map((f) => [f.path, f])), usage);
+    pushPlan(Array.isArray(l) ? listing(l) : l, loaded, (path) => loaded[path]?.v, new Map(index.map((f) => [f.path, f])), usage, {});
 
   it("ignores unchanged files", () => expect(plan([listed("a", 1, "x")], { a: { v: 1, sha256: "x" } })).toEqual({ put: [], remove: [], notes: [] }));
   it("puts new and changed files in path order", () => {
@@ -37,7 +37,7 @@ describe("pushPlan", () => {
   });
   it("removes synced files that are gone, at the version the run knew", () => {
     const loaded = { "old.txt": { v: 4, sha256: "x" } };
-    expect(pushPlan(listing([]), loaded, () => 3, new Map(), none).remove).toEqual([{ path: "old.txt", v: 3 }]);
+    expect(pushPlan(listing([]), loaded, () => 3, new Map(), none, {}).remove).toEqual([{ path: "old.txt", v: 3 }]);
   });
   it("refuses a file over 25 MB", () =>
     expect(plan([listed("big.bin", 30 * MB)])).toEqual({
@@ -92,6 +92,26 @@ describe("pushPlan", () => {
       put: [listed("n", 1)], remove: [],
       notes: ["7 more files weren't checked, because the working directory holds too many; this step's deletes weren't saved."],
     });
+  });
+});
+
+describe("sandbox scaffolding", () => {
+  const listing = (files: ReturnType<typeof listed>[]): Listing => ({ files, unreadable: [], badNames: [], more: 0 });
+
+  it("is every file the sandbox holds that isn't a room file", () => {
+    const loaded = { "sales.csv": { v: 1, sha256: "s" } };
+    expect(scaffoldingOf(listing([listed("sales.csv", 1, "s"), listed("package.json", 1, "p")]), loaded)).toEqual({ "package.json": "p" });
+  });
+  it("stays out of the room until code changes it", () => {
+    const scaffolding = { "package.json": "p", "package-lock.json": "l" };
+    const files = [listed("package.json", 1, "p"), listed("package-lock.json", 1, "edited"), listed("sales.csv", 1)];
+    const { put } = pushPlan(listing(files), {}, () => undefined, new Map(), { bytes: 0, count: 0 }, scaffolding);
+    expect(put.map((f) => f.path)).toEqual(["package-lock.json", "sales.csv"]);
+  });
+  it("never hides a room file at the same path, even one holding the scaffolding's content", () => {
+    const loaded = { "package.json": { v: 1, sha256: "mine" } };
+    const plan = pushPlan(listing([listed("package.json", 1, "p")]), loaded, () => 1, new Map(), { bytes: 0, count: 0 }, { "package.json": "p" });
+    expect(plan).toEqual({ put: [listed("package.json", 1, "p")], remove: [], notes: [] });
   });
 });
 
