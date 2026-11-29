@@ -1,14 +1,18 @@
 "use client";
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { BookOpen, Bot, ChevronRight, FolderGit2, Globe, ImageIcon, Megaphone, Server, SquareTerminal, type LucideIcon } from "lucide-react";
+import { BookOpen, Bot, ChevronRight, FolderGit2, Globe, ImageIcon, Megaphone, Server, SquareTerminal, TriangleAlert, type LucideIcon } from "lucide-react";
 import { ROOM_KINDS } from "@/lib/client/agents";
-import type { Agent, AgentModel, Delegates, ModelOption, ToolKind } from "@/lib/types";
+import { missingTools, skillsApi } from "@/lib/client/skills";
+import type { Agent, AgentModel, Delegates, ModelOption, RoomSkill, ToolKind } from "@/lib/types";
 import { Button } from "@/components/ui/Button";
 import { panelInput } from "@/components/ui/Field";
 import { Hint } from "@/components/ui/Hint";
+import { useRoomData } from "./useRoomData";
 
 export type AgentInput = { name: string; instructions: string; tools: ToolKind[]; model: AgentModel; delegates: Delegates };
+/** A skill switched on or off in the form: `others` are the agents that keep it either way. */
+export type SkillGrant = { name: string; others: string[]; on: boolean };
 
 export const TOOL_KINDS: { kind: ToolKind; label: string; icon: LucideIcon; missing?: string }[] = [
   { kind: "sandbox", label: "Sandbox", icon: SquareTerminal },
@@ -28,9 +32,12 @@ const MAX_INSTRUCTIONS = 4000;
  * stays ticked when its connection goes, and comes back to life when it returns. The built-in @agent keeps its name.
  * A new agent starts without the room tools. `others` are the agents it may be allowed to hand work to.
  * `brief` is what every agent is told before its own instructions, shown so the box isn't mistaken for all of it.
+ * Skills are granted on the skill, not the agent, and only by owners and admins (`canGrantSkills`), so the form hands
+ * back the ones that changed. A skill needing a tool the agent won't have is marked, since a skill never grants one.
  */
-export function AgentForm({ initial, others, kinds, brief, models, busy, onCancel, onSubmit }: {
-  initial?: Agent; others: Agent[]; kinds: ToolKind[]; brief: string; models: ModelOption[]; busy: boolean; onCancel: () => void; onSubmit: (input: AgentInput) => void;
+export function AgentForm({ roomId, initial, others, kinds, brief, models, canGrantSkills, busy, onCancel, onSubmit }: {
+  roomId: string; initial?: Agent; others: Agent[]; kinds: ToolKind[]; brief: string; models: ModelOption[]; canGrantSkills: boolean; busy: boolean;
+  onCancel: () => void; onSubmit: (input: AgentInput, skills: SkillGrant[]) => void;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [instructions, setInstructions] = useState(initial?.instructions ?? "");
@@ -38,13 +45,23 @@ export function AgentForm({ initial, others, kinds, brief, models, busy, onCance
   const [delegates, setDelegates] = useState<Delegates>(initial?.delegates ?? "all");
   const [model, setModel] = useState<AgentModel>(initial?.model ?? "room");
   const id = initial?.agentId ?? "new";
+  const skills = useRoomData<{ skills: RoomSkill[] }>(canGrantSkills ? skillsApi(roomId) : null).data?.skills ?? [];
+  const [pickedSkills, setPickedSkills] = useState<string[] | null>(null);
+  const hadSkill = (s: RoomSkill) => !!initial && s.agents.includes(initial.agentId);
+  const hasSkill = (s: RoomSkill) => (pickedSkills ? pickedSkills.includes(s.name) : hadSkill(s));
 
   function submit(e: FormEvent) {
     e.preventDefault();
     // Agents deleted since stay in the stored list; sending only live ones keeps it within the server's cap.
     const live = delegates === "all" ? delegates : delegates.filter((d) => others.some((o) => o.agentId === d));
-    onSubmit({ name: name.trim(), instructions, tools, model, delegates: live });
+    const grants = skills
+      .filter((s) => hasSkill(s) !== hadSkill(s))
+      .map((s) => ({ name: s.name, others: s.agents.filter((a) => a !== initial?.agentId), on: hasSkill(s) }));
+    onSubmit({ name: name.trim(), instructions, tools, model, delegates: live }, grants);
   }
+
+  const toggleSkill = (skill: RoomSkill) =>
+    setPickedSkills(skills.filter((s) => (s === skill ? !hasSkill(s) : hasSkill(s))).map((s) => s.name));
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.key !== "Escape") return;
@@ -111,6 +128,26 @@ export function AgentForm({ initial, others, kinds, brief, models, busy, onCance
           );
         })}
       </fieldset>
+      {skills.length > 0 && (
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-xs font-medium text-text-3">Skills</legend>
+          {skills.map((s) => {
+            const missing = hasSkill(s) ? missingTools(s.requires, tools).map((k) => TOOL_KINDS.find((t) => t.kind === k)?.label ?? k) : [];
+            return (
+              <div key={s.name} className="relative flex h-8 items-center gap-2 text-[13px]">
+                <input id={`agent-${id}-skill-${s.name}`} type="checkbox" checked={hasSkill(s)} onChange={() => toggleSkill(s)} className="size-4 shrink-0 accent-lime" />
+                <label htmlFor={`agent-${id}-skill-${s.name}`} className="truncate font-mono text-text-2">{s.name}</label>
+                {missing.length > 0 && (
+                  <Hint
+                    below text={`Needs ${missing.join(", ")}, which ${missing.length === 1 ? "is" : "are"} off.`}
+                    mark={<TriangleAlert aria-hidden="true" size={14} className="text-amber" />}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </fieldset>
+      )}
       <fieldset className="flex flex-col gap-1">
         <legend className="mb-1 text-xs font-medium text-text-3">Hands work to</legend>
         <div className="flex h-8 items-center gap-2 text-[13px]">
