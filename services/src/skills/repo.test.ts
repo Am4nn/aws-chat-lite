@@ -181,6 +181,22 @@ describe("skills repo", () => {
     expect(stored.puts).toEqual([]);
   });
 
+  it("grants the ticked agents in the install's own transaction, so a full agent leaves nothing installed", async () => {
+    const send = fakeTable({ agents: [agent("scout"), agent("helper")] });
+    const skill = await skillsRepo().install(ann, "r", { name: "pr-review", skillId: "g1", latest: 3 }, 1, "team-review", ["helper"]);
+    expect(skill.agents).toEqual(["helper"]);
+    const [items] = sent(send, TransactWriteCommand).map((t) => t.input.TransactItems!);
+    expect(items![2]!.Update).toMatchObject({
+      Key: { sk: "AGENT#helper" }, UpdateExpression: "ADD skills :name", ExpressionAttributeValues: expect.objectContaining({ ":name": new Set(["team-review"]) }),
+    });
+    fakeTable({ agents: [agent("scout"), agent("helper")], cancelAt: 2 });
+    await expect(skillsRepo().install(ann, "r", { name: "pr-review", skillId: "g1", latest: 3 }, 1, "team-review", ["helper"]))
+      .rejects.toThrow("@helper already has 20 skills, or was just deleted, so nothing was installed.");
+    fakeTable();
+    await expect(skillsRepo().install(ann, "r", { name: "pr-review", skillId: "g1", latest: 3 }, 1, "team-review", ["ghost"]))
+      .rejects.toThrow("No such agent in this room.");
+  });
+
   it("refuses an install under a taken or reserved name, into a full room, of a missing version, or by a member", async () => {
     const global = { name: "pr-review", skillId: "g1", latest: 3 };
     fakeTable({ cancelAt: 1 });

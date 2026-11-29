@@ -103,26 +103,40 @@ export function skillsRepo() {
   }
 
   /** A grant goes to the agent's item; the built-in's item may not exist yet, and is then written with its id only. */
+  const grantUpdate = (roomId: string, agent: Agent, name: string) => ({
+    TableName, Key: agentKey(roomId, agent.agentId),
+    UpdateExpression: agent.builtIn ? "ADD skills :name SET agentId = :id" : "ADD skills :name",
+    ConditionExpression: `(attribute_not_exists(skills) OR size(skills) < :max)${agent.builtIn ? "" : " AND attribute_exists(pk) AND attribute_not_exists(deleted)"}`,
+    ExpressionAttributeValues: { ":name": new Set([name]), ":max": SKILL_LIMITS.perAgent, ...(agent.builtIn && { ":id": agent.agentId }) },
+  });
+  const full = (agent: Agent) => `@${agent.name} already has ${SKILL_LIMITS.perAgent} skills, or was just deleted`;
+
   async function grant(roomId: string, agent: Agent, name: string) {
     try {
-      await db.send(new UpdateCommand({
-        TableName, Key: agentKey(roomId, agent.agentId),
-        UpdateExpression: agent.builtIn ? "ADD skills :name SET agentId = :id" : "ADD skills :name",
-        ConditionExpression: `(attribute_not_exists(skills) OR size(skills) < :max)${agent.builtIn ? "" : " AND attribute_exists(pk) AND attribute_not_exists(deleted)"}`,
-        ExpressionAttributeValues: { ":name": new Set([name]), ":max": SKILL_LIMITS.perAgent, ...(agent.builtIn && { ":id": agent.agentId }) },
-      }));
+      await db.send(new UpdateCommand(grantUpdate(roomId, agent, name)));
     } catch (e) {
-      if (conditionFailed(e)) throw new Conflict(`@${agent.name} already has ${SKILL_LIMITS.perAgent} skills, or was just deleted.`);
+      if (conditionFailed(e)) throw new Conflict(`${full(agent)}.`);
       throw e;
     }
+  }
+
+  /** The room's agents, and those of them `agentIds` names, every one of which must be there. */
+  async function agentsNamed(roomId: string, agentIds: string[]): Promise<{ agents: Agent[]; named: Agent[] }> {
+    const agents = await agentsRepo().list(roomId);
+    const named = agentIds.map((id) => agents.find((a) => a.agentId === id));
+    if (!named.every((a) => a)) throw new ValidationError("No such agent in this room.");
+    return { agents, named: named as Agent[] };
   }
 
   const revoke = (roomId: string, agent: Agent, name: string) => db.send(new UpdateCommand({
     TableName, Key: agentKey(roomId, agent.agentId), UpdateExpression: "DELETE skills :name", ExpressionAttributeValues: { ":name": new Set([name]) },
   }));
 
-  /** Puts the room's pointer to a skill, in one transaction with a slot under the room's cap and whatever `also` writes. */
-  async function addToRoom(roomId: string, item: RoomSkillItem, also: TransactItem[], nameTaken: Conflict) {
+  /**
+   * Puts the room's pointer to a skill, in one transaction with a slot under the room's cap and whatever `also` writes;
+   * `alsoFailed` is the refusal for an item of `also` whose condition failed.
+   */
+  async function addToRoom(roomId: string, item: RoomSkillItem, also: TransactItem[], nameTaken: Conflict, alsoFailed?: (i: number) => Conflict) {
     try {
       await transactWrite([
         {
@@ -138,6 +152,8 @@ export function skillsRepo() {
     } catch (e) {
       if (failedAt(e, 0)) throw new Conflict(`A room has at most ${SKILL_LIMITS.perRoom} skills.`);
       if (failedAt(e, 1)) throw nameTaken;
+      const failed = also.findIndex((_, i) => failedAt(e, i + 2));
+      if (alsoFailed && failed >= 0) throw alsoFailed(failed);
       throw e;
     }
   }
@@ -284,8 +300,7 @@ export function skillsRepo() {
     async setAgents(user: User, roomId: string, name: string, agentIds: string[]): Promise<void> {
       await requireManager(roomId, user);
       await found(roomId, name);
-      const agents = await agentsRepo().list(roomId);
-      if (!agentIds.every((id) => agents.some((a) => a.agentId === id))) throw new ValidationError("No such agent in this room.");
+      const { agents } = await agentsNamed(roomId, agentIds);
       const moved = agents.filter((a) => agentIds.includes(a.agentId) !== !!a.skills?.includes(name));
       for (const agent of moved) await (agentIds.includes(agent.agentId) ? grant(roomId, agent, name) : revoke(roomId, agent, name));
       if (moved.length) {
@@ -341,16 +356,25 @@ export function skillsRepo() {
     },
 
     /**
-     * A library skill joins the room pinned at version n, under `asName` when the room already uses its own name. Its
+     * A library skill joins the room pinned at version n, under `asName` when the room already uses its own name, and
+     * granted to `agentIds` in the same transaction, so an agent that can't take it leaves nothing half done. Its
      * files stay the library's; the room holds only the pointer, so a newer library version never changes it.
      */
-    async install(user: User, roomId: string, global: Pick<SkillMeta, "name" | "skillId" | "latest">, n: number, asName = global.name): Promise<RoomSkill> {
+    async install(
+      user: User, roomId: string, global: Pick<SkillMeta, "name" | "skillId" | "latest">, n: number, asName = global.name, agentIds: string[] = [],
+    ): Promise<RoomSkill> {
       await requireManager(roomId, user);
       if (RESERVED.has(asName)) throw new ValidationError(`${asName} is a reserved name; pick another.`);
+      const { named } = await agentsNamed(roomId, [...new Set(agentIds)]);
       const item: RoomSkillItem = { name: asName, skillId: global.skillId, source: "global", pinned: n, ...await pinnable(global.skillId, n) };
-      await addToRoom(roomId, item, [], new Conflict(`This room already has a skill called ${asName}; install it under another name.`));
-      await note(roomId, user, `installed ${global.name} v${n} from the library${asName === global.name ? "" : ` as ${asName}`}`);
-      return view(item, global.latest, []);
+      await addToRoom(
+        roomId, item, named.map((a) => ({ Update: grantUpdate(roomId, a, asName) })),
+        new Conflict(`This room already has a skill called ${asName}; install it under another name.`),
+        (i) => new Conflict(`${full(named[i]!)}, so nothing was installed.`),
+      );
+      const given = named.length ? ` for ${named.map((a) => `@${a.name}`).join(", ")}` : "";
+      await note(roomId, user, `installed ${global.name} v${n} from the library${asName === global.name ? "" : ` as ${asName}`}${given}`);
+      return view(item, global.latest, named.map((a) => ({ ...a, skills: [asName] })));
     },
 
     /** Re-pins an installed skill to another library version, newer or older. */

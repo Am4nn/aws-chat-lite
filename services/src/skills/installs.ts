@@ -4,7 +4,7 @@ import { requireMember } from "../rooms/membership.js";
 import { diffVersions, type FileChange } from "./diff.js";
 import { libraryRepo, pickVersion } from "./library.js";
 import { skillName, type RoomSkill } from "./model.js";
-import { skillsRepo } from "./repo.js";
+import { requireManager, skillsRepo } from "./repo.js";
 
 /**
  * A room's installs of global skills. An install pins one version: the room changes only when an owner or admin
@@ -24,14 +24,12 @@ export function installsRepo() {
       const skill = await libraryRepo().get(skillName(body.name));
       if (skill.deprecated) throw new Gone(`${skill.name} is deprecated in the library; it can't be installed any more.`);
       const name = body.asName === undefined ? skill.name : skillName(body.asName);
-      const installed = await skillsRepo().install(user, roomId, skill, pickVersion(body.version, skill.latest), name);
-      if (!agentIds.length) return installed;
-      await skillsRepo().setAgents(user, roomId, name, agentIds);
-      return { ...installed, agents: agentIds };
+      return skillsRepo().install(user, roomId, skill, pickVersion(body.version, skill.latest), name, agentIds);
     },
 
     /** Re-pins an installed global skill, to a newer version or back to an older one. */
     async update(user: User, roomId: string, name: string, version: unknown): Promise<void> {
+      await requireManager(roomId, user);
       const skill = await roomSkill(roomId, name);
       await skillsRepo().update(user, roomId, name, pickVersion(version, skill.latest));
     },
