@@ -18,7 +18,7 @@ type PublishRequest = {
   by: string; createdAt: string; files: SkillFile[]; status: "pending" | "approved" | "rejected";
 };
 /** A request as the admins' queue shows it; `globalLatest` is set when approving it adds a version to a library skill. */
-export type QueuedRequest = Omit<PublishRequest, "requires" | "status"> & { globalLatest?: number };
+type QueuedRequest = Omit<PublishRequest, "requires" | "status"> & { globalLatest?: number };
 
 const REASON_MAX = 300;
 /** Decided requests stay a month for reference, then TTL clears them, so the queue's one partition stays small. */

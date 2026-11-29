@@ -5,7 +5,7 @@ import { conditionFailed, docClient, failedAt, tableName, transactWrite, type Tr
 import { Conflict, NotFound, ValidationError } from "../lib/errors.js";
 import { GLOBAL_SKILLS, catalogKey, globalSkillNameKey, skillMetaKey, skillVersionKey } from "../lib/keys.js";
 import type { ToolKind } from "../threads/types.js";
-import { SKILL_LIMITS, type SkillFile, type SkillMeta } from "./model.js";
+import { SKILL_LIMITS, type SkillFile, type SkillMeta, type SkillVersion } from "./model.js";
 import { skillsRepo } from "./repo.js";
 
 export type VersionSummary = { version: number; createdBy: string; createdAt: string; approvedBy?: string };
@@ -19,7 +19,7 @@ export type GlobalVersionInput = {
   from?: CatalogRow["from"];
 };
 /** Puts a version's files under `skills/<skillId>/v<version>/` before its items make it visible. */
-export type WriteFiles = (skillId: string, version: number) => Promise<void>;
+type WriteFiles = (skillId: string, version: number) => Promise<void>;
 
 /** Longer than writing 5 MB of files takes, short enough that a crashed writer doesn't block the next for long. */
 const LEASE_MS = 60_000;
@@ -64,9 +64,10 @@ export function libraryRepo() {
     return Items as CatalogRow[];
   }
 
-  const versionItem = (skillId: string, version: number, input: GlobalVersionInput, createdAt: string) => ({
-    ...skillVersionKey(skillId, version), skillId, version, files: input.files, createdBy: input.createdBy, createdAt, approvedBy: input.approvedBy,
-  });
+  const versionItem = (skillId: string, version: number, input: GlobalVersionInput, createdAt: string) => {
+    const item: SkillVersion = { skillId, version, files: input.files, createdBy: input.createdBy, createdAt, approvedBy: input.approvedBy };
+    return { ...skillVersionKey(skillId, version), ...item };
+  };
 
   return {
     async list(): Promise<LibrarySkill[]> {
