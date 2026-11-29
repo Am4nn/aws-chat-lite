@@ -123,7 +123,15 @@ describe("scheduled fires on Floci", { timeout: 90_000 }, () => {
     expect((await threads.threadById(roomId, thread.threadId))?.approval).toMatchObject({ step: 1 });
 
     expect((await finished(thread.runId!)).status).toBe("done");
-    const text = (await runs.allEvents(thread.runId!)).map((e) => (e.type === "text" ? e.text : "")).join("");
+    // The close ends the run before it logs the skip note, so the note is read once `run.finished` follows it.
+    const logDeadline = Date.now() + 10_000;
+    let events = await runs.allEvents(thread.runId!);
+    while (!events.some((e) => e.type === "run.finished")) {
+      if (Date.now() > logDeadline) throw new Error("timed out waiting for run.finished");
+      await sleep(250);
+      events = await runs.allEvents(thread.runId!);
+    }
+    const text = events.map((e) => (e.type === "text" ? e.text : "")).join("");
     expect(text).toContain("(Skipped because no one approved in time:");
   });
 
