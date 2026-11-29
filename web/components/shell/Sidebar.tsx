@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode,
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
-  AppWindow, Archive, ArchiveRestore, Bell, BellOff, ChevronRight, Hash, LogOut, MoreHorizontal, Pencil, Plus, PanelLeftClose, Search, type LucideIcon,
+  AppWindow, Archive, ArchiveRestore, Bell, BellOff, ChevronRight, Hash, Home, LogOut, MoreHorizontal, Pencil, Plus, PanelLeftClose, Search, type LucideIcon,
 } from "lucide-react";
 import { chatBadge } from "@/lib/client/badges";
 import { useClickOutside } from "@/lib/client/useClickOutside";
@@ -62,6 +62,9 @@ export function Sidebar({
     <nav aria-label="Room" className="flex w-[272px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-line bg-surface-1 px-3 py-4">
       <div className="flex shrink-0 items-center gap-1">
         <div className="min-w-0 flex-1">{switcher}</div>
+        <Link href="/" aria-label="Home" title="Home" className="grid size-8 shrink-0 place-items-center rounded-lg text-text-3 transition-[background-color,color,scale] hover:bg-surface-3 hover:text-text active:scale-90">
+          <Home aria-hidden="true" size={15} />
+        </Link>
         <button
           onClick={onCollapse}
           aria-label="Hide sidebar"

@@ -4,6 +4,8 @@ import { serverApi } from "@/lib/server/api";
 import { keepQuery } from "@/lib/server/keep-query";
 import type { Me, RoomSummary } from "@/lib/types";
 import { SignOutButton } from "@/components/auth/SignOutButton";
+import { GameCard } from "@/components/home/GameCard";
+import { RoomList } from "@/components/home/RoomList";
 import { CreateRoom } from "@/components/rooms/CreateRoom";
 import { buttonClass } from "@/components/ui/Button";
 
@@ -15,25 +17,30 @@ const roomRequest = (username: string) => `mailto:${ADMIN_EMAIL}?${new URLSearch
   body: `Hi, I'm ${username} on chat-lite. Could I get a room of my own?`,
 }).toString().replaceAll("+", "%20")}`;
 
-/** Home sends you into your first room; with no rooms yet it shows what to do next. */
+/**
+ * Home lists your rooms and the game. A sign-in result (such as a failed MCP connection) still lands in a room,
+ * where it is shown.
+ */
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [me, { rooms }] = await Promise.all([serverApi<Me>("/me"), serverApi<{ rooms: RoomSummary[] }>("/rooms")]);
-  if (rooms.length > 0) redirect(keepQuery(`/r/${rooms[0].roomId}`, await searchParams));
+  const [me, { rooms }, params] = await Promise.all([serverApi<Me>("/me"), serverApi<{ rooms: RoomSummary[] }>("/rooms"), searchParams]);
+  if (rooms.length > 0 && (params.mcpError || params.githubError)) redirect(keepQuery(`/r/${rooms[0].roomId}`, params));
+  const canCreate = me.isCreator || me.isAdmin;
   return (
-    <main className="relative grid min-h-dvh place-items-center bg-ink px-4">
+    <main className="relative min-h-dvh bg-ink px-4 py-16">
       <div className="absolute top-4 right-4"><SignOutButton /></div>
-      <div className="w-full max-w-[380px]">
-        <h1 className="font-display text-2xl font-bold">No rooms yet</h1>
-        <p className="mt-2 mb-6 text-sm text-text-2">
-          {me.isCreator
-            ? "Create your first room. It starts with a #general chat."
-            : `Hi ${me.username}. Ask someone for an invite link to join their room, or ask the admin for a room of your own.`}
-        </p>
-        {me.isCreator ? <CreateRoom /> : (
-          <a href={roomRequest(me.username)} className={buttonClass()}>
-            <Mail aria-hidden size={14} />Request a room
-          </a>
+      <div className="mx-auto flex w-full max-w-[460px] flex-col gap-6">
+        <h1 className="font-display text-2xl font-bold">Hi {me.username}</h1>
+        {rooms.length > 0 && <RoomList rooms={rooms} />}
+        {canCreate && <CreateRoom />}
+        {rooms.length === 0 && !canCreate && (
+          <div>
+            <p className="mb-4 text-sm text-text-2">Ask someone for an invite link to join their room, or ask the admin for a room of your own.</p>
+            <a href={roomRequest(me.username)} className={buttonClass()}>
+              <Mail aria-hidden size={14} />Request a room
+            </a>
+          </div>
         )}
+        <GameCard />
       </div>
     </main>
   );
