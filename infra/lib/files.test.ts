@@ -40,7 +40,7 @@ describe("files API", () => {
     expect(fnNamed("cl-local-run").props.Environment.Variables.FILES_BUCKET).toBeDefined();
   });
 
-  it("the run Lambda writes under rooms/ only for an agent's post: copying a room image onto it, or deleting that copy when the post fails; it signs the post's links for the browser; it only reads skills", () => {
+  it("the run Lambda writes under rooms/ only for an agent's post: copying a room image onto it, or deleting that copy when the post fails; it signs the post's links for the browser; it reads skills, and writes a skill only as an agent's draft or once an owner or admin approved one", () => {
     const rights = Object.fromEntries(s3Statements("cl-local-run").flatMap((s: any) =>
       [s.Resource].flat().map((r: any) => [r["Fn::Join"][1].at(-1), [s.Action].flat().sort()])));
     expect(rights).toEqual({
@@ -48,7 +48,8 @@ describe("files API", () => {
       "/rooms/*/agent/*": ["s3:DeleteObject", "s3:PutObject"],
       "/rooms/*": ["s3:GetObject"],
       "/generated/*": ["s3:GetObject", "s3:PutObject"],
-      "/skills/*": ["s3:GetObject"],
+      "/skills/*": ["s3:GetObject", "s3:PutObject"],
+      "/skill-drafts/*": ["s3:GetObject", "s3:PutObject"],
     });
     expect(fnNamed("cl-local-run").props.Environment.Variables.S3_PUBLIC_ENDPOINT).toBe("http://localhost:4566");
   });

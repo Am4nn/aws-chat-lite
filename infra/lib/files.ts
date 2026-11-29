@@ -25,8 +25,12 @@ export function addFiles(stack: CoreStack, files: s3.Bucket) {
   runFn.addToRolePolicy(new iam.PolicyStatement({
     actions: ["s3:PutObject", "s3:DeleteObject"], resources: [files.arnForObjects("rooms/*/agent/*")],
   }));
-  // A run reads its agent's skills, and copies them into its sandbox; a skill version is written once and never by a run.
-  runFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:GetObject"], resources: [files.arnForObjects("skills/*")] }));
+  // A run reads its agent's skills and copies them into its sandbox. An agent's skill_save writes a draft, and once an
+  // owner or admin approves its card, the run saves the draft as a new version: under a new prefix, so no version
+  // already written is ever changed.
+  runFn.addToRolePolicy(new iam.PolicyStatement({
+    actions: ["s3:GetObject", "s3:PutObject"], resources: [files.arnForObjects("skills/*"), files.arnForObjects("skill-drafts/*")],
+  }));
   for (const [name, value] of Object.entries(stack.filesEnvironment(files))) runFn.addEnvironment(name, value);
 
   stack.route("GET", "/rooms/{roomId}/files", fn);
