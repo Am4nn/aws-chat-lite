@@ -14,7 +14,7 @@ import { unzipSkill } from "./zip.js";
 const DRAFT_DAYS = 30;
 const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-type Draft = { roomId: string; name: string; description: string; files: SkillFile[]; by: string; source: "zip"; ttl: number };
+type Draft = { roomId: string; name: string; description: string; files: SkillFile[]; by: string; source: "zip" | "agent"; ttl: number };
 
 const gone = () => new NotFound("That draft is gone; upload the skill again.");
 const note = (roomId: string, user: User, detail: string) =>
@@ -34,6 +34,13 @@ export function draftsRepo() {
     const { Item } = await db.send(new GetCommand({ TableName, Key: skillDraftKey(draftId), ConsistentRead: true }));
     const draft = Item && withoutKeys<Draft>(Item);
     if (!draft || draft.roomId !== roomId || draft.ttl <= Date.now() / 1000) throw gone();
+    return draft;
+  }
+
+  /** An agent's draft is decided on its thread's card, where its run waits for the answer. */
+  async function decidable(user: User, roomId: string, draftId: string): Promise<Draft> {
+    const draft = await live(user, roomId, draftId);
+    if (draft.source === "agent") throw new ValidationError("An agent's draft is approved or denied on its thread's card.");
     return draft;
   }
 
@@ -70,7 +77,7 @@ export function draftsRepo() {
 
     /** A new room skill, by whoever made the draft and approved by the caller, under `asName` when its own is taken. */
     async approve(user: User, roomId: string, draftId: string, asName?: string): Promise<RoomSkill> {
-      const draft = await live(user, roomId, draftId);
+      const draft = await decidable(user, roomId, draftId);
       const texts = await Promise.all(draft.files.map((f) => findText(draftObjectKey(draftId, f.path))));
       if (texts.includes(null)) throw gone();
       const files = Object.fromEntries(draft.files.map((f, i) => [f.path, texts[i]!]));
@@ -83,7 +90,7 @@ export function draftsRepo() {
 
     /** Its files expire with the bucket's rule for drafts. */
     async discard(user: User, roomId: string, draftId: string): Promise<void> {
-      const draft = await live(user, roomId, draftId);
+      const draft = await decidable(user, roomId, draftId);
       await db.send(new DeleteCommand({ TableName, Key: skillDraftKey(draftId) }));
       await note(roomId, user, `discarded the ${draft.name} draft from a .zip`);
     },
