@@ -27,7 +27,7 @@ beforeEach(() => {
   mockedBff.mockImplementation(async (path) => {
     if (path.endsWith("/copy")) return { agent: agent("scout-2"), dropped: ["github"], schedules: { copied: 1, skipped: 0 } };
     if (path.endsWith("/skills")) return { skills: SKILLS };
-    if (path.endsWith("/agents")) return { agents: AGENTS, kinds: ["images", "sandbox", "web", "room_agents", "room_post", "room_read"], brief: "You work inside chat-lite." };
+    if (path.endsWith("/agents")) return { agents: AGENTS, kinds: ["images", "sandbox", "web", "room_agents", "room_post", "room_read", "skills"], brief: "You work inside chat-lite." };
     return {};
   });
 });
@@ -103,11 +103,12 @@ describe("AgentsPanel", () => {
     show();
     fireEvent.click(await screen.findByRole("button", { name: "New agent" }));
     const form = screen.getByRole("button", { name: "Create agent" }).closest("form")!;
-    for (const kind of ["room_read", "room_post", "room_agents"]) expect((form.querySelector(`#agent-new-${kind}`) as HTMLInputElement).checked).toBe(false);
+    for (const kind of ["room_read", "room_post", "room_agents", "skills"]) expect((form.querySelector(`#agent-new-${kind}`) as HTMLInputElement).checked).toBe(false);
     expect((form.querySelector("#agent-new-web") as HTMLInputElement).checked).toBe(true);
     expect(within(form).getByLabelText("Read room")).toBeTruthy();
     expect(within(form).getByLabelText("Post in channels")).toBeTruthy();
     expect(within(form).getByLabelText("Manage agents")).toBeTruthy();
+    expect(within(form).getByLabelText("Draft skills")).toBeTruthy();
     expect(within(form).queryByLabelText("@scout")).toBeNull();
     fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "reviewer" } });
     fireEvent.click(within(form).getByLabelText("Any agent"));
