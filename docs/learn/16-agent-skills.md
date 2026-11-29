@@ -60,9 +60,16 @@ A catalog of skills every room can install from, curated by app admins.
   again for the new token). `/me` says `isAdmin`, so the web shows the Library admin page only to them.
 - **Browse and install**: anyone signed in lists the library and reads any version's files. A room's owner or admin
   installs a skill at a version (the latest by default), under a local name when the room already uses the name, and
-  ticks which agents get it. The install is pinned; **Update** re-pins it, and a diff shows what changed between two
-  versions.
-- **Share to library**: a room's owner or admin asks to share the room skill's latest version. An admin sees the queue
+  ticks which agents get it, all in one transaction: an agent that can't take another skill leaves nothing installed.
+  The install is pinned; **Update** re-pins it, and a diff shows what changed between two versions (a file too big to
+  come with the diff is loaded on its own, so nothing is approved unseen). **Uninstall** removes the pointer and its
+  grants; the library keeps the skill.
+- **Local names live in the room.** The library's files are shared by every room that installs them, so an install
+  under a local name keeps the library's SKILL.md as it is. The room's pointer holds the name: listings, grants and the
+  sandbox folder use it, and `skill_read` shows SKILL.md with its `name:` line rewritten to it. An admin's approval under
+  another library name is different: that version is the library's own, so its SKILL.md is rewritten in S3.
+- **Share to library**: a room's owner or admin asks to share the version the room uses (a rollback can put it behind
+  the latest). An admin sees the queue
   with each request's files and a diff against the library version it would follow, then approves (renaming it when the
   name is taken) or rejects with a reason. Deprecating hides a skill from new installs; it is never deleted.
 - **Import from GitHub**: a link to a folder in a public repo becomes a draft, reviewed and approved like an uploaded zip.
