@@ -258,7 +258,11 @@ export function skillsRepo() {
       return saved;
     },
 
-    readFile: (skillId: string, n: number, path: string) => findText(skillObjectKey(skillId, n, path)),
+    /** Only a path the version's manifest lists is read, so no path given by a caller can build another object's key. */
+    async readFile(skillId: string, n: number, path: string): Promise<string | null> {
+      const files = (await version(skillId, n))?.files ?? [];
+      return files.some((f) => f.path === path) ? findText(skillObjectKey(skillId, n, path)) : null;
+    },
 
     versionFiles: async (skillId: string, n: number) => (await version(skillId, n))?.files ?? [],
 

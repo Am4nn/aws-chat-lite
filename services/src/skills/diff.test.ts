@@ -7,13 +7,13 @@ const versions: Record<string, SkillFile[]> = {
   "a:1": [file("SKILL.md", "1"), file("old.md", "o"), file("logo.png", "p", 10, "image/png"), file("same.md", "s")],
   "b:2": [file("SKILL.md", "2"), file("new.md", "n"), file("logo.png", "q", 10, "image/png"), file("same.md", "s"), file("big.md", "b", 2_000_000)],
 };
-const texts: Record<string, string> = { "a:1:SKILL.md": "old text", "b:2:SKILL.md": "new text", "a:1:old.md": "gone", "b:2:new.md": "hello" };
+const texts: Record<string, string> = {
+  "skills/a/v1/SKILL.md": "old text", "skills/b/v2/SKILL.md": "new text", "skills/a/v1/old.md": "gone", "skills/b/v2/new.md": "hello",
+};
 vi.mock("./repo.js", () => ({
-  skillsRepo: () => ({
-    versionFiles: async (skillId: string, version: number) => versions[`${skillId}:${version}`] ?? [],
-    readFile: async (skillId: string, version: number, path: string) => texts[`${skillId}:${version}:${path}`] ?? null,
-  }),
+  skillsRepo: () => ({ versionFiles: async (skillId: string, version: number) => versions[`${skillId}:${version}`] ?? [] }),
 }));
+vi.mock("./storage.js", () => ({ findText: async (key: string) => texts[key] ?? null }));
 
 describe("diffVersions", () => {
   it("lists added, removed and changed files by path, with the text of small text files", async () => {

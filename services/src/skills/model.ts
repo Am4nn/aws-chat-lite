@@ -64,9 +64,11 @@ export function parseSkillMd(text: string): { name: string; description: string;
   return { name: skillName(name), description: summary, requires: KINDS.filter((k) => requires.includes(k)), body: text.slice(match[0].length) };
 }
 
-/** SKILL.md under another name, for a skill that joins a room whose skills already use its own. */
+/** SKILL.md under another name, for a skill that joins a room or the library whose skills already use its own. */
 export function renameSkillMd(text: string, name: string): string {
-  const [front] = FRONTMATTER.exec(text)!;
+  const match = FRONTMATTER.exec(text);
+  if (!match) return text;
+  const [front] = match;
   return front.replace(/^name:.*$/m, `name: ${name}`) + text.slice(front.length);
 }
 

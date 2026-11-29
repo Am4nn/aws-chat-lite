@@ -25,22 +25,25 @@ function repo(files: Record<string, string>) {
 const rights = { privateOk: true, kinds: [] };
 
 describe("fixed versions", () => {
-  it("fixes each granted skill at the version the room pins", () => {
-    expect(fixedVersions([roomSkill("pr-review"), roomSkill("notes", { pinned: 5 })])).toEqual({
-      "pr-review": { skillId: "id-pr-review", version: 2 }, notes: { skillId: "id-notes", version: 5 },
+  it("fixes each granted skill at the version the room pins, with that version's description, tools and privacy", () => {
+    expect(fixedVersions([roomSkill("pr-review"), roomSkill("notes", { pinned: 5, private: true, requires: ["sandbox"] })])).toEqual({
+      "pr-review": { skillId: "id-pr-review", version: 2, description: "About pr-review", requires: [] },
+      notes: { skillId: "id-notes", version: 5, description: "About notes", requires: ["sandbox"], private: true },
     });
   });
 
-  it("lists only skills the run fixed, at the fixed version, even after the room moved on", () => {
-    const fixed = { "pr-review": { skillId: "id-pr-review", version: 1 } };
-    const cards = skillCards([roomSkill("pr-review", { pinned: 4 }), roomSkill("late"), roomSkill("notes", { private: true })], fixed);
-    expect(cards).toEqual([{ name: "pr-review", skillId: "id-pr-review", version: 1, description: "About pr-review", requires: [] }]);
+  it("lists only skills the run fixed, as the fixed version describes them, even after the room moved on", () => {
+    const fixed = { "pr-review": { skillId: "id-pr-review", version: 1, description: "The old way", requires: [], private: true } };
+    const cards = skillCards([roomSkill("pr-review", { pinned: 4, description: "The new way" }), roomSkill("late"), roomSkill("notes")], fixed);
+    expect(cards).toEqual([{ name: "pr-review", skillId: "id-pr-review", version: 1, description: "The old way", requires: [], private: true }]);
   });
 
-  it("drops a name that now belongs to another skill, and keeps a private flag", () => {
-    const fixed = { "pr-review": { skillId: "old", version: 1 }, notes: { skillId: "id-notes", version: 2 } };
+  it("drops a name that now belongs to another skill", () => {
+    const fixed = {
+      "pr-review": { skillId: "old", version: 1, description: "x", requires: [] }, notes: { skillId: "id-notes", version: 2, description: "y", requires: [] },
+    };
     expect(skillCards([roomSkill("pr-review"), roomSkill("notes", { private: true })], fixed).map((c) => [c.name, c.private]))
-      .toEqual([["notes", true]]);
+      .toEqual([["notes", undefined]]);
   });
 
   it("keeps private skills from calls that may not see private content", () => {
@@ -72,6 +75,12 @@ describe("skill_read", () => {
       ok: true,
       output: "SKILL.md of the skill pr-review, version 2: a room skill, written or approved by this room's owners and admins.\n\nCheck tests first.",
     });
+  });
+
+  it("shows SKILL.md under the room's name for the skill, which an install can give it", async () => {
+    const text = ["---", "name: pr-review", "description: Review a PR", "---", "Check tests first."].join("\n");
+    const result = await readSkill([card("team-review")], { name: "team-review" }, rights, repo({ "SKILL.md": text }));
+    expect(result.output).toContain(text.replace("name: pr-review", "name: team-review"));
   });
 
   it("reads another file of the skill by path", async () => {

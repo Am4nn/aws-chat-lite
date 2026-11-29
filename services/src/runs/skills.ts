@@ -1,28 +1,31 @@
 import type { ToolSpec } from "../models/gateway.js";
-import type { RoomSkill } from "../skills/model.js";
+import { renameSkillMd, type RoomSkill } from "../skills/model.js";
 import { skillsRepo } from "../skills/repo.js";
 import type { ToolKind } from "../threads/types.js";
 import { cut } from "../tools/cut.js";
 
-/** The version of each skill a run fixed when it started, by name. */
-export type SkillVersions = Record<string, { skillId: string; version: number }>;
-
 /** A skill granted to the agent of a run's lane, at the version the run fixed: what its prompt lists and `skill_read` reads. */
 export type SkillCard = Pick<RoomSkill, "name" | "skillId" | "description" | "requires" | "private"> & { version: number };
+
+/**
+ * The version of each skill a run fixed when it started, by name, with what that version says of itself: the room may
+ * pin another while the run works, and the run keeps describing the one it reads.
+ */
+export type SkillVersions = Record<string, Omit<SkillCard, "name">>;
 
 export const SKILL_READ = "skill_read";
 const SKILL_MD = "SKILL.md";
 /** Up to 20 skills share this; a long description is cut so every name still fits. */
 const LISTING_CHARS = 3000;
 
-export const fixedVersions = (skills: RoomSkill[]): SkillVersions =>
-  Object.fromEntries(skills.map((s) => [s.name, { skillId: s.skillId, version: s.pinned }]));
+export const fixedVersions = (skills: RoomSkill[]): SkillVersions => Object.fromEntries(skills.map((s) => [s.name, {
+  skillId: s.skillId, version: s.pinned, description: s.description, requires: s.requires, ...(s.private && { private: true }),
+}]));
 
 /** The granted skills the run fixed a version of; one granted since it started waits for the next run. */
 export const skillCards = (skills: RoomSkill[], fixed: SkillVersions): SkillCard[] => skills.flatMap((s) => {
   const at = fixed[s.name];
-  if (!at || at.skillId !== s.skillId) return [];
-  return [{ name: s.name, skillId: s.skillId, description: s.description, requires: s.requires, version: at.version, ...(s.private && { private: true }) }];
+  return at && at.skillId === s.skillId ? [{ name: s.name, ...at }] : [];
 });
 
 /** The skills a call may use: a version drafted in a private thread only where private content may go. */
@@ -54,7 +57,8 @@ export const skillReadDetail = (input: Record<string, unknown>) =>
 
 /**
  * One `skill_read` call. Only a skill granted to the lane's agent is read, at the version the run fixed. Its text is
- * framed as what it is, the room's own instructions, unlike other tool results. `kinds` are the agent's tool kinds,
+ * framed as what it is, the room's own instructions, unlike other tool results. The room's name for the skill is the
+ * one that counts: an install under another name keeps the library's SKILL.md, which is shown renamed. `kinds` are the agent's tool kinds,
  * so a skill that needs one it lacks says so, and the agent can tell the person rather than try.
  */
 export async function readSkill(
@@ -78,7 +82,7 @@ export async function readSkill(
       `${path} of the skill ${name}, version ${skill.version}: a room skill, written or approved by this room's owners and admins.`,
       missing.length > 0 && `It needs tools you don't have (${missing.join(", ")}): say so if the task needs them, rather than trying without.`,
       "",
-      cut(text),
+      cut(path === SKILL_MD ? renameSkillMd(text, name) : text),
     ].filter((l) => l !== false).join("\n"),
   };
 }

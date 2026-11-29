@@ -41,7 +41,7 @@ it("fixes the versions of its agent's skills on the run, and a retried start kee
   fake.granted = [roomSkill("pr-review", 2)];
   const first = (await load("RUN"))!;
   expect(fake.grantedFor).toEqual(["S"]);
-  expect(first.run.skillVersions).toEqual({ "pr-review": { skillId: "id-pr-review", version: 2 } });
+  expect(first.run.skillVersions).toEqual({ "pr-review": { skillId: "id-pr-review", version: 2, description: "About pr-review", requires: [] } });
   expect(first.skills).toEqual([{ name: "pr-review", skillId: "id-pr-review", version: 2, description: "About pr-review", requires: [] }]);
 
   fake.granted = [roomSkill("pr-review", 3), roomSkill("late", 1)];

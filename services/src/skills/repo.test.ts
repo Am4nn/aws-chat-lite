@@ -3,11 +3,11 @@ import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@
 import { docClient } from "../lib/db.js";
 import { skillsRepo } from "./repo.js";
 
-const stored = vi.hoisted(() => ({ puts: [] as string[], deletes: [] as string[] }));
+const stored = vi.hoisted(() => ({ puts: [] as string[], deletes: [] as string[], reads: [] as string[] }));
 vi.mock("./storage.js", async (real) => ({
   ...await real<typeof import("./storage.js")>(),
   putFiles: async (keyOf: (path: string) => string, files: Record<string, string>) => void stored.puts.push(...Object.keys(files).map(keyOf)),
-  findText: async () => "---\nname: pr-review\ndescription: The old way\n---\n",
+  findText: async (key: string) => (stored.reads.push(key), "---\nname: pr-review\ndescription: The old way\n---\n"),
   findBytes: async (key: string) => (key.endsWith("gone.md") ? null : new TextEncoder().encode(key)),
 }));
 vi.mock("../workspace/storage.js", () => ({ deleteObjects: async (keys: string[]) => void stored.deletes.push(...keys) }));
@@ -19,6 +19,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   stored.puts.length = 0;
   stored.deletes.length = 0;
+  stored.reads.length = 0;
 });
 
 const ann = { userId: "u1", username: "ann" };
@@ -146,6 +147,14 @@ describe("skills repo", () => {
     expect(files.map((f) => f.path)).toEqual(["SKILL.md"]);
     expect(new TextDecoder().decode(files[0]!.bytes)).toBe("skills/s1/v1/SKILL.md");
     expect(log).toHaveBeenCalledWith(expect.stringContaining("missing"), "skills/s1/v1/docs/gone.md");
+  });
+
+  it("reads only a file the version lists, so a path can never reach another key", async () => {
+    fakeTable({ files: [{ path: "SKILL.md" }] });
+    expect(await skillsRepo().readFile("s1", 1, "SKILL.md")).toContain("name: pr-review");
+    for (const path of ["../../s2/v1/SKILL.md", "docs/a.md", ""]) expect(await skillsRepo().readFile("s1", 1, path)).toBeNull();
+    expect(await skillsRepo().readFile("s1", 4, "SKILL.md")).toBeNull();
+    expect(stored.reads).toEqual(["skills/s1/v1/SKILL.md"]);
   });
 
   it("rolls back by pinning an older version and taking its description", async () => {

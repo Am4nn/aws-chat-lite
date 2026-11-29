@@ -1,5 +1,6 @@
-import type { SkillFile } from "./model.js";
+import { skillObjectKey, type SkillFile } from "./model.js";
 import { skillsRepo } from "./repo.js";
+import { findText } from "./storage.js";
 
 export type FileChange = { path: string; change: "added" | "removed" | "changed"; before?: string; after?: string };
 type VersionRef = { skillId: string; version: number };
@@ -25,7 +26,7 @@ export async function diffVersions(from: VersionRef | null, to: VersionRef): Pro
   const text = async (ref: VersionRef | null, file: SkillFile | undefined) => {
     if (!ref || !file || !isText(file) || file.size > TEXT_FILE_MAX || file.size > budget) return undefined;
     budget -= file.size;
-    return (await repo.readFile(ref.skillId, ref.version, file.path)) ?? undefined;
+    return (await findText(skillObjectKey(ref.skillId, ref.version, file.path))) ?? undefined;
   };
   const result: FileChange[] = [];
   for (const c of changed) {
