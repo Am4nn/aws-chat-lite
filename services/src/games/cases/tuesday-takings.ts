@@ -192,7 +192,7 @@ export const tuesdayTakings: CaseFile = {
   proofSets: [["d-pell-lied", "d-banding"]],
   hidden: [
     { phrase: "brazier", safeAfter: "wrappers" },
-    { phrase: "wrappers", safeAfter: "wrappers" },
+    { phrase: "burn", safeAfter: "wrappers" },
     { phrase: "on the latch", safeAfter: "latch" },
     { phrase: "debt", safeAfter: "ledger" },
   ],

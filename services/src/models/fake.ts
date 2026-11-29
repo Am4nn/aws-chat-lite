@@ -3,6 +3,7 @@ import { NAME_PROMPT } from "./gateway.js";
 import { sleep as wait } from "../lib/sleep.js";
 import type { Language } from "../sandbox/sandbox.js";
 import { ROUTER_PROMPT } from "./picks.js";
+import { RESIDENT_BRIEF } from "../games/resident.js";
 
 const BODY_WORDS =
   "the agent checked every note and found that results looked steady across runs while costs stayed small and clear".split(
@@ -83,6 +84,10 @@ async function* run(req: ModelRequest, sleep: (ms: number) => Promise<void>): As
   if (req.system === NAME_PROMPT) {
     const words = prompt.toLowerCase().replace(/@\S+/g, " ").match(/[a-z0-9]+/g) ?? [];
     yield* reply(words.slice(0, 3).join("-"));
+    return;
+  }
+  if (req.system.startsWith(RESIDENT_BRIEF)) {
+    yield* reply("Hm. I can only tell you what I saw myself, constable.");
     return;
   }
   if (req.system === ROUTER_PROMPT) {
