@@ -139,7 +139,9 @@ describe("agent_create", () => {
     expect(await create.check!({ name: "helper", tools: [], skills: "pr-review" }, env)).toBe("skills is a list of up to 20 skill names.");
     const pinned = await create.pinned!({ name: "helper", tools: [], skills: ["pr-review"] }, env);
     expect(pinned).toMatchObject({ skills: ["pr-review"] });
-    await create.run(pinned, env);
+    expect(await create.run(pinned, env)).toEqual({ ok: false, output: "Giving an agent skills needs an owner's or admin's approval." });
+    expect(fake.createByAgent).not.toHaveBeenCalled();
+    await create.run(pinned, { ...env, approver: bea });
     expect(fake.createByAgent.mock.calls[0][1]).toMatchObject({ skills: ["pr-review"] });
     expect(await create.pinned!({ name: "helper", tools: [] }, env)).not.toHaveProperty("skills");
   });
@@ -194,8 +196,10 @@ describe("agent_edit", () => {
     expect(await edit.check!({ agent: "helper", skills: ["notes"] }, env))
       .toBe("@scout can't give what it doesn't have: the notes skill. Ask a member to add it by hand.");
     expect(await edit.check!({ agent: "helper", skills: [] }, env)).toBeNull();
-    await edit.run({ agent: "helper", skills: ["pr-review"] }, env);
+    await edit.run({ agent: "helper", skills: ["pr-review"] }, { ...env, approver: bea });
     expect(fake.updateByAgent).toHaveBeenCalledWith("R", "H", { skills: ["pr-review"] }, "S");
+    await edit.run({ agent: "helper", skills: [] }, env);
+    expect(fake.updateByAgent).toHaveBeenLastCalledWith("R", "H", { skills: [] }, "S");
   });
 
   it("asks with the agent's name", () => expect(edit.ask!({ agent: "@Helper", instructions: "x" }, env)).toBe("Change @helper?"));

@@ -50,7 +50,7 @@ vi.mock("../rooms/repo.js", () => ({
 }));
 vi.mock("../agents/repo.js", async () => {
   const { BUILT_IN } = await import("../agents/model.js");
-  const scout = { ...BUILT_IN, agentId: "S", name: "scout", builtIn: false, tools: ["room_agents", "web"], delegates: "all" };
+  const scout = { ...BUILT_IN, agentId: "S", name: "scout", builtIn: false, tools: ["room_agents", "web"], delegates: "all", skills: ["pr-review"] };
   return { agentsRepo: () => ({ list: async () => [BUILT_IN, scout], byId: async () => scout }) };
 });
 // The tool itself is tested on its own; here it is only a call that asks.
@@ -60,6 +60,7 @@ vi.mock("../tools/skills/save.js", () => ({
     ask: () => "Add the skill notes to the room?", pinned: async () => ({ name: "notes", draftId: "d1" }),
   },
 }));
+vi.mock("../skills/repo.js", () => ({ skillsRepo: () => ({ listRoom: async () => [{ name: "pr-review" }] }) }));
 vi.mock("../agents/kinds.js", () => ({ requireOffered: async () => {} }));
 vi.mock("../budget/repo.js", () => ({ budgetRepo: () => ({ withArchived: async () => ({ archived: fake.archived }) }) }));
 
@@ -139,6 +140,14 @@ describe("gateOf", () => {
       asks: true, timeoutSec: 600, title: "Create @helper (web)?",
       input: { name: "helper", instructions: "", tools: ["web"], model: "room", delegates: "all" },
     });
+  });
+
+  it("asks for an owner's or admin's approval of an agent's setup that grants skills, in any mode", async () => {
+    const making = { ...run, model: "claude-sonnet-5-5", agent: { agentId: "S", name: "scout", tools: ["room_agents"] } } as RoutedRun;
+    fake.room = { approvalMode: "bypass" };
+    const create = { id: "c9", name: "agent_create", input: { name: "helper", tools: ["web"], skills: ["pr-review"] } };
+    expect(await gateOf(making, create, [])).toMatchObject({ asks: true, title: "Create @helper (web)?", managersOnly: true });
+    expect(await gateOf(making, { ...create, input: { name: "helper", tools: ["web"] } }, [])).toEqual({ asks: false });
   });
 
   it("asks for an owner's or admin's approval of an agent's skill draft, in any mode", async () => {

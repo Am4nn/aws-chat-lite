@@ -14,7 +14,7 @@ import { DEAD_AFTER_MS } from "./model.js";
 import { notifyRun } from "./notify.js";
 import { runsRepo } from "./repo.js";
 import { laneOf, limitsReached, models, roomConnections, toolRoom, type RoutedRun } from "./steps.js";
-import { asksFirst, mayRun, runGate } from "./tools.js";
+import { asksFirst, managersOnly, mayRun, runGate } from "./tools.js";
 
 /*
  * The steps around a tool call's wait for a member. Everything the wait depends on is read inside a step, so a
@@ -40,7 +40,7 @@ export async function gateOf(run: RoutedRun, call: ToolCall, taint: TaintSource[
   const thread = await threadsRepo().threadById(run.roomId, run.threadId);
   const seen = mergeTaint(taint, thread?.taint ?? []);
   const rules = { mode: room.approvalMode, sandboxInternet: room.sandboxInternet };
-  if (!asksFirst(tool, seen, rules) || await limitsReached(run)) return { asks: false };
+  if (!asksFirst(tool, seen, rules, call.input) || await limitsReached(run)) return { asks: false };
   const { github, approvalTimeoutSec } = room;
   const env = { ...await toolEnv(process.env.TOOL_MODE, github ?? undefined), room: toolRoom(run, { tainted: isPrivate(seen), postCap: room.postCap }) };
   if ("check" in tool && await tool.check?.(call.input, env)) return { asks: false };
@@ -48,7 +48,7 @@ export async function gateOf(run: RoutedRun, call: ToolCall, taint: TaintSource[
     : "pinned" in tool && tool.pinned ? await tool.pinned(call.input, env) : call.input;
   return {
     asks: true, timeoutSec: approvalTimeoutSec, title: tool.ask?.(input, env) ?? `Run ${call.name}?`, input,
-    ...("managersApprove" in tool && tool.managersApprove && { managersOnly: true }),
+    ...(managersOnly(tool, call.input) && { managersOnly: true }),
   };
 }
 

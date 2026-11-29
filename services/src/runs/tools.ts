@@ -127,7 +127,11 @@ export const SANDBOX_GATE = {
 export const runGate = (name: string) => [IMAGE_GATE, SANDBOX_GATE].find((g) => g.spec.name === name);
 
 /** A tool as the approval gate weighs it. */
-export type Gated = Pick<Tool, "spec" | "write" | "destructive"> & { kind: Tool["kind"] | "images" | "sandbox" };
+export type Gated = Pick<Tool, "spec" | "write" | "destructive" | "managersApprove"> & { kind: Tool["kind"] | "images" | "sandbox" };
+
+/** Whether only the room's owner and admins may approve this call. */
+export const managersOnly = (tool: Gated, input: Record<string, unknown>) =>
+  typeof tool.managersApprove === "function" ? tool.managersApprove(input) : !!tool.managersApprove;
 
 /** Kinds whose input leaves the room: GitHub's too, since a search or a comment carries text to GitHub. */
 const OUTBOUND = new Set<Gated["kind"]>(["web", "mcp", "images", "github"]);
@@ -138,19 +142,21 @@ const OUTBOUND = new Set<Gated["kind"]>(["web", "mcp", "images", "github"]);
  * model carry it out, and before an agent's setup from a thread holding private content: an agent's instructions are
  * its prompt and the line other agents read about it, whatever their models, so a member reads them first. A skill an
  * agent drafts asks on any thread, since it becomes the prompt of every agent granted it, and only the room's owners
- * and admins may approve it. A post from
+ * and admins may approve it; so does agent setup that grants skills. A post from
  * such a thread asks too, since a channel's messages are the background of any later thread there, except in Bypass,
  * where the room's admin has chosen to let agents post on their own. Past the floor, Bypass asks nothing, and Auto lets
  * posts and agent setup run. Otherwise a write asks, and so does a web, MCP or image call once the thread
  * holds any private content but what this same MCP server returned itself. A GitHub read sends its input only to the
  * room's own repos, and memory stays in the room, so private content alone never makes them ask. `taint` is the
- * thread's, with whatever the model's turn saw that the stored taint may lag behind.
+ * thread's, with whatever the model's turn saw that the stored taint may lag behind; `input` is the call's.
  */
-export function asksFirst(tool: Gated, taint: TaintSource[], { mode, sandboxInternet }: { mode: ApprovalMode; sandboxInternet: boolean }): boolean {
+export function asksFirst(
+  tool: Gated, taint: TaintSource[], { mode, sandboxInternet }: { mode: ApprovalMode; sandboxInternet: boolean }, input: Record<string, unknown> = {},
+): boolean {
   const leaves = OUTBOUND.has(tool.kind) || (tool.kind === "sandbox" && sandboxInternet);
   const roomWrite = tool.kind === "room_post" || tool.kind === "room_agents";
   const privateWrite = (tool.kind === "room_agents" || (tool.kind === "room_post" && mode !== "bypass")) && isPrivate(taint);
-  if (tool.destructive || tool.kind === "skills" || (leaves && taint.includes("room")) || privateWrite) return true;
+  if (tool.destructive || tool.kind === "skills" || managersOnly(tool, input) || (leaves && taint.includes("room")) || privateWrite) return true;
   if (mode === "bypass") return false;
   if (mode === "auto" && roomWrite) return false;
   if (tool.write) return true;

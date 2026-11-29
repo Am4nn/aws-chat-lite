@@ -257,6 +257,15 @@ describe("asksFirst", () => {
     },
   );
 
+  it("always asks before agent setup that grants skills, since only an owner's or admin's choice may lead to a skill", () => {
+    for (const rules of [ask, auto, bypass]) {
+      expect(asksFirst(tool("agent_create"), [], rules, { name: "helper", skills: ["pr-review"] })).toBe(true);
+      expect(asksFirst(tool("agent_edit"), [], rules, { agent: "helper", skills: ["pr-review"] })).toBe(true);
+    }
+    expect(asksFirst(tool("agent_create"), [], auto, { name: "helper", skills: [] })).toBe(false);
+    expect(asksFirst(tool("agent_edit"), [], bypass, { agent: "helper" })).toBe(false);
+  });
+
   it("always asks before an agent drafts a skill, on any thread, since a skill becomes other agents' prompt", () => {
     const save = { spec: { name: "skill_save" } as ToolSpec, kind: "skills", write: true } as const;
     for (const rules of [ask, auto, bypass]) for (const taint of [[], ["room"], ["github"]] as const) expect(asksFirst(save, [...taint], rules)).toBe(true);

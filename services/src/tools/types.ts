@@ -31,8 +31,11 @@ export type Tool = {
   write: boolean;
   /** Deletes something, so it asks first in every approval mode. */
   destructive?: boolean;
-  /** Only the room's owner and admins may approve it, as only they may make the change by hand. */
-  managersApprove?: boolean;
+  /**
+   * Only the room's owner and admins may approve it, as only they may make the change by hand, so it asks in every
+   * approval mode: always, or for the inputs a function picks.
+   */
+  managersApprove?: boolean | ((input: Record<string, unknown>) => boolean);
   /** The step row line. */
   detail(input: Record<string, unknown>): string;
   /** An error before any approval is asked, or null. */

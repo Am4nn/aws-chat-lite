@@ -65,10 +65,10 @@ const seenBy = async (run: RoutedRun, taint: TaintSource[]) =>
  * room's mode, its sandbox's internet or the thread's taint may have changed since its gate: if it would ask now, the
  * model is told to call it again, and that call's gate shows the card.
  */
-function heldBack(tool: Gated, settled: Approval | undefined, seen: TaintSource[], room: Room): string | null {
+function heldBack(tool: Gated, settled: Approval | undefined, seen: TaintSource[], room: Room, input: Record<string, unknown>): string | null {
   if (settled) return settled.status === "approved" ? null : unapproved(settled);
   const rules = { mode: room.approvalMode, sandboxInternet: room.sandboxInternet };
-  return asksFirst(tool, seen, rules) ? "This call now needs a room member's approval. Call it again to ask for it." : null;
+  return asksFirst(tool, seen, rules, input) ? "This call now needs a room member's approval. Call it again to ask for it." : null;
 }
 
 /** Where the model can see whether a write it made went through. */
@@ -101,7 +101,7 @@ async function runRoomTool(run: RoutedRun, tool: Tool, call: ToolCall, { room, s
   const env = { ...transport, room: toolRoom(run, { tainted: isPrivate(seen), postCap: room.postCap }), approver: approverOf(settled) };
   const input = settled?.call.input ?? call.input;
   // Its own check comes first: a call it refuses never asked, so telling the model to call again would loop.
-  const refused = (await tool.check?.(input, env)) ?? heldBack(tool, settled, seen, room);
+  const refused = (await tool.check?.(input, env)) ?? heldBack(tool, settled, seen, room, input);
   if (refused) return { ok: false, output: refused };
   if (tool.write && rerun) return { ok: false, output: unsure(writtenTo(tool, call.name)) };
   const brings = taintOf(tool, call.name);
@@ -165,7 +165,7 @@ export async function toolStep(
     return await runs.recorded<StepResult>(run.runId, `sandbox-${step}`) ?? billSandbox(run, writer, events, step, done.ms);
   }
 
-  const held = gate ? heldBack(gate, settled, await seenBy(run, taint), room) : null;
+  const held = gate ? heldBack(gate, settled, await seenBy(run, taint), room, call.input) : null;
   const sandboxed = gate === SANDBOX_GATE && !held;
   if (sandboxed) await threadsRepo().addTaint(run.roomId, run.number, ["sandbox"]);
   const before = stepEvent(events, "step.started", step);

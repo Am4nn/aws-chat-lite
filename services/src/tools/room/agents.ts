@@ -1,7 +1,7 @@
 import { requireOffered } from "../../agents/kinds.js";
 import { KINDS, agentModel, agentName, canAgentEdit, grantRefusal, instructionsText, skillList, toolKinds } from "../../agents/model.js";
 import { agentsRepo, type AgentInput } from "../../agents/repo.js";
-import { NotFound, ValidationError } from "../../lib/errors.js";
+import { Forbidden, NotFound, ValidationError } from "../../lib/errors.js";
 import { skillsRepo } from "../../skills/repo.js";
 import type { Agent, Delegates } from "../../threads/types.js";
 import { answer, refusal } from "../answer.js";
@@ -78,6 +78,13 @@ const shown = (fields: Partial<AgentInput>, agents: Agent[]) => ({
   ...(Array.isArray(fields.delegates) && { delegates: fields.delegates.map((id) => agents.find((a) => a.agentId === id)?.name ?? id) }),
 });
 
+/** A skill reaches an agent only by an owner's or admin's choice, so an agent's setup that grants one waits for theirs. */
+const grantsSkills = (input: Record<string, unknown>) => Array.isArray(input.skills) && input.skills.length > 0;
+
+function requireManagerApproval(input: Record<string, unknown>, env: ToolEnv) {
+  if (grantsSkills(input) && !env.approver) throw new Forbidden("Giving an agent skills needs an owner's or admin's approval.");
+}
+
 const kindsOf = (input: Record<string, unknown>) => (Array.isArray(input.tools) ? input.tools.map(String) : []);
 
 const AGENT_FIELDS = {
@@ -91,7 +98,8 @@ const AGENT_FIELDS = {
 /**
  * An agent sets up agents in its own room, never more capable than itself: the kinds and delegates it gives are ones
  * it has, so "Manage agents" passes on only from an agent that has it. So are the skills: room skills an owner or admin
- * granted it, so every skill an agent holds goes back to their choice. It edits only the agents it made. The agent it
+ * granted it, so every skill an agent holds goes back to their choice, and a call that grants any waits for an owner's
+ * or admin's approval in every mode. It edits only the agents it made. The agent it
  * makes records it as the maker and the member who approved it, if any, as its owner.
  */
 export const AGENT_TOOLS: Tool[] = [
@@ -109,6 +117,7 @@ export const AGENT_TOOLS: Tool[] = [
     },
     kind: "room_agents",
     write: true,
+    managersApprove: grantsSkills,
     detail: (input) => `@${nameOf(input.name)}`,
     check: (input, env) => refusal(async () => {
       const [creator, agents] = await Promise.all([creatorNow(env), agentsRepo().list(env.room.roomId)]);
@@ -125,6 +134,7 @@ export const AGENT_TOOLS: Tool[] = [
       return shown(newAgent(input, agents, creator), agents);
     },
     run: (input, env) => answer(async () => {
+      requireManagerApproval(input, env);
       const { roomId, agentId, agentName: name } = env.room;
       const [creator, agents] = await Promise.all([creatorNow(env), agentsRepo().list(roomId)]);
       const fields = newAgent(input, agents, creator);
@@ -148,6 +158,7 @@ export const AGENT_TOOLS: Tool[] = [
     },
     kind: "room_agents",
     write: true,
+    managersApprove: grantsSkills,
     detail: (input) => `@${nameOf(input.agent)}`,
     check: (input, env) => refusal(async () => {
       const [creator, agents] = await Promise.all([creatorNow(env), agentsRepo().list(env.room.roomId)]);
@@ -167,6 +178,7 @@ export const AGENT_TOOLS: Tool[] = [
       return { agent: nameOf(input.agent), ...shown(changes(input, agents), agents) };
     },
     run: (input, env) => answer(async () => {
+      requireManagerApproval(input, env);
       const { roomId, agentId } = env.room;
       const agents = await agentsRepo().list(roomId);
       const target = agents.find((a) => a.name === nameOf(input.agent));
