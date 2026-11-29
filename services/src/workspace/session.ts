@@ -7,10 +7,11 @@ import { Conflict } from "../lib/errors.js";
 import { roomMetaKey } from "../lib/keys.js";
 import { broadcastToRoom } from "../live/broadcast.js";
 import type { Run } from "../runs/repo.js";
+import type { SkillCard } from "../runs/skills.js";
 import { sandbox } from "../sandbox/index.js";
 import { skillsRepo } from "../skills/repo.js";
 import { LANGUAGES, MAX_TIMEOUT_SEC, SandboxGone, type ExecResult, type Language, type Sandbox, type WorkspaceFile } from "../sandbox/sandbox.js";
-import { LIST_CODE, parseListing, removeCode, type Listing } from "../sandbox/scripts.js";
+import { CLEAR_SKILLS_CODE, LIST_CODE, parseListing, removeCode, type Listing } from "../sandbox/scripts.js";
 import { MAX_ROOM_FILE_BYTES } from "./limits.js";
 import { capSynced, execText, toolOutput } from "./output.js";
 import { commitObject, QuotaError, roomFile, workspaceRepo, type WorkspaceRepo } from "./repo.js";
@@ -28,11 +29,11 @@ type Ran = { step: number; ok: boolean; head: string; ms: number; pulledOver: Re
 /**
  * The run's one sandbox session (the `SANDBOX` item): what it last synced with the room, and its latest step, either
  * run (`ran`) or finished (`done`), so a retry of that step never runs its code twice. `offlineHere` is a room that
- * allows internet on a machine that runs every session offline.
+ * allows internet on a machine that runs every session offline. `skills` names the skill versions `.skills/` holds.
  */
 export type Session = {
   handle: string; internet: boolean; offlineHere: boolean; startedAt: string; synced: Manifest;
-  ran?: Ran; done?: Result & { step: number };
+  ran?: Ran; done?: Result & { step: number }; skills?: string;
 };
 
 export interface SandboxDeps {
@@ -46,7 +47,8 @@ export interface SandboxDeps {
   skills: (skillId: string, version: number) => Promise<WorkspaceFile[]>;
 }
 
-type RunRef = Pick<Run, "runId" | "roomId" | "threadId" | "number" | "deadAt" | "skillVersions">;
+/** `skills`: those of the agent making the call, the lead's or a helper's, at the versions its lane fixed. */
+type RunRef = Pick<Run, "runId" | "roomId" | "threadId" | "number" | "deadAt"> & { skills: Pick<SkillCard, "name" | "skillId" | "version">[] };
 type SandboxCall = { language: Language; code: string; timeoutSec: number };
 
 const BAD_INPUT = "sandbox_run needs language (shell, python or javascript) and code.";
@@ -82,6 +84,7 @@ export function sessionStore() {
       return Item && {
         handle: String(Item.handle), internet: !!Item.internet, offlineHere: !!Item.offlineHere, startedAt: String(Item.startedAt),
         synced: Item.synced as Manifest, ran: Item.ran as Ran | undefined, done: Item.done as Session["done"],
+        skills: Item.skills as string | undefined,
       };
     },
     /** False when the run already has a session: a retried step that opened one while an earlier attempt also did. */
@@ -102,6 +105,17 @@ export function sessionStore() {
           TableName, Key: sessionKey(runId), UpdateExpression: "SET #synced = :s, #set = :v REMOVE #drop", ConditionExpression: "attribute_exists(pk)",
           ExpressionAttributeNames: { "#synced": "synced", "#set": set, "#drop": drop },
           ExpressionAttributeValues: { ":s": synced, ":v": (latest as Record<string, unknown>)[set] },
+        }));
+      } catch (e) {
+        if (!conditionFailed(e)) throw e;
+      }
+    },
+    /** A session closed meanwhile stays closed. */
+    async copiedSkills(runId: string, skills: string): Promise<void> {
+      try {
+        await db.send(new UpdateCommand({
+          TableName, Key: sessionKey(runId), UpdateExpression: "SET skills = :s", ConditionExpression: "attribute_exists(pk)",
+          ExpressionAttributeValues: { ":s": skills },
         }));
       } catch (e) {
         if (!conditionFailed(e)) throw e;
@@ -137,8 +151,7 @@ function parseCall(input: unknown): SandboxCall | null {
 /**
  * The run's session, opened on its first use. The conditional put is what keeps a run to one session: an attempt that
  * loses it stops the session it just started and uses the stored one. A session ends by itself once its run is surely
- * over, so one whose close never comes (a run closed as dead from another function) doesn't outlive it. The run's
- * skills are copied in before the session is stored, so a stored session always has them.
+ * over, so one whose close never comes (a run closed as dead from another function) doesn't outlive it.
  */
 async function openSession(run: RunRef, box: Sandbox, deps: SandboxDeps): Promise<Session> {
   const stored = await deps.sessions.get(run.runId);
@@ -146,12 +159,6 @@ async function openSession(run: RunRef, box: Sandbox, deps: SandboxDeps): Promis
   const wanted = await deps.sessions.internet(run.roomId);
   const lifetimeSec = Math.max(60, Math.floor((Date.parse(run.deadAt) - Date.now()) / 1000));
   const { handle, internet } = await box.start({ runId: run.runId, internet: wanted, lifetimeSec });
-  try {
-    await copySkills(run, box, handle, deps);
-  } catch (e) {
-    await bestEffort("stopping a sandbox whose skills couldn't be copied", () => box.stop(handle));
-    throw e;
-  }
   const opened: Session = { handle, internet, offlineHere: wanted && !internet, startedAt: new Date().toISOString(), synced: {} };
   if (await deps.sessions.create(run.runId, opened)) return opened;
   await box.stop(handle);
@@ -182,15 +189,20 @@ async function copyIn(box: Sandbox, handle: string, files: WorkspaceFile[]): Pro
 }
 
 /**
- * The run's skills, at the versions it fixed when it started, each in `.skills/<name>/`. The folder is never synced, so
- * these copies never become room files. A file that can't be written is only logged: the skill's SKILL.md, which the
- * agent reads with skill_read, says what the rest is for.
+ * Puts the calling agent's skills in `.skills/<name>/`, at the versions its lane fixed. The run's agents share one
+ * session, so when a helper (or the lead after it) calls, the folder is emptied first: each agent finds only the skills
+ * it was granted. The folder is never synced, so these copies never become room files. A file that can't be written is
+ * only logged: the skill's SKILL.md, which the agent reads with skill_read, says what the rest is for.
  */
-async function copySkills(run: RunRef, box: Sandbox, handle: string, deps: SandboxDeps) {
-  for (const [name, { skillId, version }] of Object.entries(run.skillVersions ?? {})) {
+async function copySkills(run: RunRef, session: Session, box: Sandbox, deps: SandboxDeps) {
+  const wanted = run.skills.map((s) => `${s.name}=${s.skillId}@${s.version}`).sort().join(",");
+  if ((session.skills ?? "") === wanted) return;
+  if (session.skills) await box.exec(session.handle, { language: "shell", code: CLEAR_SKILLS_CODE, timeoutSec: SCRIPT_TIMEOUT_SEC });
+  for (const { name, skillId, version } of run.skills) {
     const files = (await deps.skills(skillId, version)).map((f) => ({ path: `.skills/${name}/${f.path}`, bytes: f.bytes }));
-    for (const path of await copyIn(box, handle, files)) console.error("copying a skill file into the sandbox failed", path);
+    for (const path of await copyIn(box, session.handle, files)) console.error("copying a skill file into the sandbox failed", path);
   }
+  await deps.sessions.copiedSkills(run.runId, wanted);
 }
 
 /**
@@ -338,6 +350,7 @@ async function runInSession(
   let loaded = session.synced;
   if (!ran) {
     if (signal?.aborted) return { ok: false, output: STOPPED_BEFORE, synced: noChanges(), ms: Date.now() - t0 };
+    await copySkills(run, session, box, deps);
     const pulled = await pull(run.roomId, session, box, deps);
     const started = Date.now();
     const result = await execute(session, call, box, signal);

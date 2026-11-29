@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import { Conflict } from "../lib/errors.js";
 import { DEAD_AFTER_MS } from "../runs/model.js";
 import { SandboxGone, type Sandbox } from "../sandbox/sandbox.js";
-import { LIST_CODE, type Listing } from "../sandbox/scripts.js";
+import { CLEAR_SKILLS_CODE, LIST_CODE, type Listing } from "../sandbox/scripts.js";
 import { MAX_ROOM_FILES, OVER_QUOTA, SKIPPED_DIRS, TOO_MANY } from "./limits.js";
 import { pathClash } from "./paths.js";
 import { QuotaError } from "./repo.js";
 import { closeSandbox, runSandbox, type SandboxDeps, type Session } from "./session.js";
 import type { FileAuthor, StoredFile } from "./types.js";
 
-const RUN = { runId: "run-1", roomId: "r", threadId: "t-7", number: 7, deadAt: new Date(Date.now() + DEAD_AFTER_MS).toISOString() };
+const RUN = { runId: "run-1", roomId: "r", threadId: "t-7", number: 7, deadAt: new Date(Date.now() + DEAD_AFTER_MS).toISOString(), skills: [] };
 const THREAD: FileAuthor = { kind: "thread", threadId: "t-7", number: 7 };
 const BEA: FileAuthor = { kind: "member", userId: "u-bea", name: "bea" };
 const text = (s: string) => new TextEncoder().encode(s);
@@ -51,6 +51,10 @@ function memorySandbox() {
           files: listed.map(([path, bytes]) => ({ path, size: bytes.length, sha256: sha(bytes) })), unreadable: [], badNames: [], more: 0,
         });
         return { stdout: typeof listing === "string" ? listing : JSON.stringify(listing), stderr: "", exitCode: 0, timedOut: false };
+      }
+      if (code === CLEAR_SKILLS_CODE) {
+        for (const path of [...files.keys()]) if (path.startsWith(".skills/")) files.delete(path);
+        return { stdout: "", stderr: "", exitCode: 0, timedOut: false };
       }
       const removing = code.match(/^printf %s (\S+) \| base64 -d \| while/);
       if (removing) {
@@ -140,6 +144,9 @@ function memorySessions(onCreate?: (items: Map<string, Session>) => void) {
       if (items.has(runId)) return false;
       items.set(runId, s);
       return true;
+    },
+    async copiedSkills(runId, skills) {
+      items.set(runId, { ...items.get(runId)!, skills });
     },
     async save(runId, synced, latest) {
       const { ran: _r, done: _d, ...rest } = items.get(runId)!;
@@ -316,9 +323,11 @@ describe("runSandbox", () => {
   });
 
   describe("skills", () => {
-    const reviewing = { ...RUN, skillVersions: { "pr-review": { skillId: "s1", version: 2 } } };
-    const skillFiles = (skillId: string, version: number) =>
-      skillId === "s1" && version === 2 ? [{ path: "SKILL.md", bytes: text("Check the tests.") }, { path: "scripts/check.py", bytes: text("print(1)") }] : [];
+    const reviewing = { ...RUN, skills: [{ name: "pr-review", skillId: "s1", version: 2 }] };
+    const skillFiles = (skillId: string, version: number) => {
+      if (skillId === "s1" && version === 2) return [{ path: "SKILL.md", bytes: text("Check the tests.") }, { path: "scripts/check.py", bytes: text("print(1)") }];
+      return skillId === "s2" ? [{ path: "SKILL.md", bytes: text("Take notes.") }] : [];
+    };
 
     it("copies the run's skills, at their fixed versions, under .skills/ when the session opens, and never saves them to the room", async () => {
       const { box, room, deps } = await setup();
@@ -332,6 +341,19 @@ describe("runSandbox", () => {
       box.log.written = [];
       await runSandbox(reviewing, 2, shell(), { deps });
       expect(box.log.written).toEqual([]);
+    });
+
+    it("holds only the calling agent's skills, so a helper sharing the run's session sees its own grants and not the lead's", async () => {
+      const { box, deps } = await setup();
+      deps.skills = async (skillId, version) => skillFiles(skillId, version);
+      const helper = { ...RUN, skills: [{ name: "notes", skillId: "s2", version: 1 }] };
+      const skillsIn = () => [...box.sessions.get("h1")!.keys()].filter((p) => p.startsWith(".skills/")).sort();
+      await runSandbox(reviewing, 1, shell(), { deps });
+      await runSandbox(helper, 2, shell(), { deps });
+      expect(skillsIn()).toEqual([".skills/notes/SKILL.md"]);
+      await runSandbox(reviewing, 3, shell(), { deps });
+      expect(skillsIn()).toEqual([".skills/pr-review/SKILL.md", ".skills/pr-review/scripts/check.py"]);
+      expect(box.log.starts).toHaveLength(1);
     });
 
     it("copies them again into a session that replaced a lost one", async () => {
