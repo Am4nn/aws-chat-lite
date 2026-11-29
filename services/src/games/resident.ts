@@ -34,6 +34,7 @@ export function residentRequest(c: CaseFile, s: PlayState, speak: NonNullable<Ef
     RESIDENT_BRIEF,
     `You are ${resident.name}. ${resident.persona}`,
     `What you know:\n${resident.knows.map((fact) => `- ${fact}`).join("\n")}`,
+    ...establishedFacts(c, s),
     ...(speak.instruction ? [INSTRUCTIONS[speak.instruction]] : []),
   ].join("\n\n");
   const recent = (s.transcript[speak.to] ?? []).slice(-MAX_EXCHANGES * 2);
@@ -50,9 +51,7 @@ function establishedFacts(c: CaseFile, s: PlayState): string[] {
   const clues = c.clues.filter((k) => s.found.includes(k.id)).map((k) => `- ${k.title}: ${k.body}`);
   const broken = c.residents.flatMap((r) => r.claims).filter((k) => s.broken.includes(k.id)).map((k) => `- "${k.text}" (shown to be false)`);
   const lines = [...clues, ...broken];
-  return lines.length ? [`What the constable has established:
-${lines.join("
-")}`] : [];
+  return lines.length ? [`What the constable has established:\n${lines.join("\n")}`] : [];
 }
 
 /** True when the reply names something the player hasn't yet found the clue for. */
