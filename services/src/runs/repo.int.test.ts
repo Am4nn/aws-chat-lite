@@ -58,6 +58,14 @@ const announced = (runId: string) => vi.mocked(broadcastToRoom).mock.calls
     && (e as { message: { agent?: { runId: string } } }).message.agent?.runId === runId);
 
 describe("runs repo on Floci", () => {
+  it("fixes a run's skill versions once: a repeated start keeps the first", async () => {
+    const { run } = await runningThread();
+    const first = { "pr-review": { skillId: "s1", version: 2, description: "Review a PR", requires: [] } };
+    expect(await runs.fixSkills(run.runId, first)).toEqual(first);
+    expect(await runs.fixSkills(run.runId, { "pr-review": { ...first["pr-review"], version: 3 } })).toEqual(first);
+    expect((await runs.getRun(run.runId))?.skillVersions).toEqual(first);
+  });
+
   it("an event writer carries on after the newest stored event", async () => {
     const runId = randomUUID();
     const first = await runs.eventWriter(runId);

@@ -61,15 +61,15 @@ export type McpApp = { grantId: string; clientName: string; scopes: Scope[]; cre
 /** How much of what an agent does in a room waits for a member: everything that writes (ask), only the risky (auto), or nothing (bypass). */
 export type ApprovalMode = "ask" | "auto" | "bypass";
 
-export type AuditKind = "asked" | "tool" | "approved" | "denied" | "expired" | "cancelled" | "connected" | "disconnected" | "timeout" | "mode" | "cap";
+export type AuditKind = "asked" | "tool" | "approved" | "denied" | "expired" | "cancelled" | "connected" | "disconnected" | "timeout" | "mode" | "cap" | "skill";
 export type AuditEntry = {
   id: string; at: string; actor: string; kind: AuditKind; threadNumber?: number; tool?: string; detail: string;
   /** The agent that made the call or answered the ask. */
   agent?: string;
 };
 
-/** What an agent may use: `mcp` stands for all of the room's MCP servers. */
-export type ToolKind = "sandbox" | "web" | "github" | "mcp" | "images" | "room_read" | "room_post" | "room_agents";
+/** What an agent may use: `mcp` stands for all of the room's MCP servers, `skills` for drafting room skills. */
+export type ToolKind = "sandbox" | "web" | "github" | "mcp" | "images" | "room_read" | "room_post" | "room_agents" | "skills";
 /** The agents an agent may hand work to. */
 export type Delegates = "all" | string[];
 /** `room` follows the room's default model. */
@@ -81,6 +81,8 @@ export type Agent = {
   delegates?: Delegates;
   /** Set when an agent made this one; `createdBy` is then the approving member, or "" when the mode needed no card. */
   madeBy?: { agentId: string; name: string };
+  /** The room skills it may use, by name. */
+  skills?: string[];
 };
 export type MemoryEntry = {
   memoryId: string; text: string; private: boolean;

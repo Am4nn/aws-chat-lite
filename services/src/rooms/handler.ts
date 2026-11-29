@@ -6,7 +6,7 @@ import { parsePick } from "../models/picks.js";
 import { callerFromEvent, claimsFromEvent, subFromEvent } from "../lib/auth.js";
 import { roomUpdated, sendToUser } from "../live/broadcast.js";
 import { endWaitingRuns } from "../runs/stop.js";
-import { isCreator } from "./claims.js";
+import { isAdmin, isCreator } from "./claims.js";
 import { roomsRepo, type RoomsRepo } from "./repo.js";
 
 type Event = APIGatewayProxyEventV2WithJWTAuthorizer;
@@ -35,7 +35,7 @@ export function makeHandler(
         case "GET /invites/{code}":
           return json(200, await repo.previewInvite(params.code!));
         case "GET /me":
-          return json(200, { ...callerFromEvent(event), isCreator: isCreator(claimsFromEvent(event)) });
+          return json(200, { ...callerFromEvent(event), isCreator: isCreator(claimsFromEvent(event)), isAdmin: isAdmin(claimsFromEvent(event)) });
         case "GET /rooms":
           return json(200, { rooms: await repo.listMyRooms(subFromEvent(event)) });
         case "POST /rooms":

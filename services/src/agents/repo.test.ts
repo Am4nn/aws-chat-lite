@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
-import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { docClient } from "../lib/db.js";
 import { Conflict } from "../lib/errors.js";
 import { agentsRepo } from "./repo.js";
@@ -23,7 +23,7 @@ const stored = {
  * sign-up stores lowercased. With `uncounted`, a transaction ending in an uncount is cancelled at that item, as the
  * count's guard against going below 0 does.
  */
-function fakeTable(opts: { usernames?: string[]; uncounted?: boolean } = {}) {
+function fakeTable(opts: { usernames?: string[]; uncounted?: boolean; noSkill?: string } = {}) {
   return vi.spyOn(docClient(), "send").mockImplementation((async (c: unknown) => {
     if (c instanceof GetCommand) {
       const { pk, sk } = c.input.Key as { pk: string; sk: string };
@@ -31,6 +31,13 @@ function fakeTable(opts: { usernames?: string[]; uncounted?: boolean } = {}) {
       if (sk === "AGENT#a1") return { Item: stored };
       if (opts.usernames?.some((u) => pk === `USERNAME#${u.toLowerCase()}`)) return { Item: { pk, sk } };
       return {};
+    }
+    if (c instanceof TransactWriteCommand && opts.noSkill) {
+      const items = c.input.TransactItems!;
+      throw Object.assign(new Error("cancelled"), {
+        name: "TransactionCanceledException",
+        CancellationReasons: items.map((i) => ({ Code: i.Update?.Key?.sk === `SKILL#${opts.noSkill}` ? "ConditionalCheckFailed" : "None" })),
+      });
     }
     if (c instanceof TransactWriteCommand && opts.uncounted) {
       const items = c.input.TransactItems!;
@@ -73,6 +80,46 @@ describe("agents repo: names are never someone's username", () => {
   });
 });
 
+describe("agents repo: an agent's skills", () => {
+  const writes = (send: ReturnType<typeof fakeTable>) => send.mock.calls.map(([c]) => c);
+
+  it("stores the skills an agent makes another with as a string set, which grants add to and take from", async () => {
+    const send = fakeTable();
+    const made = await agentsRepo().createByAgent("r", { ...scout, name: "helper", skills: ["notes"] }, { agentId: "a1", name: "scout" });
+    const [items] = transactions(send);
+    expect(items!.find((i) => i.Put?.Item?.sk === `AGENT#${made.agentId}`)!.Put!.Item!.skills).toEqual(new Set(["notes"]));
+    expect(items!.find((i) => i.Update?.Key?.sk === "SKILL#notes")!.Update).toMatchObject({
+      UpdateExpression: "ADD grantSeq :one", ConditionExpression: "attribute_exists(pk)",
+    });
+    expect(made.skills).toEqual(["notes"]);
+    await agentsRepo().createByAgent("r", { ...scout, name: "plain", skills: [] }, { agentId: "a1", name: "scout" });
+    expect(transactions(send)[1]!.find((i) => i.Put?.Item?.name === "plain")!.Put!.Item!.skills).toBeUndefined();
+  });
+
+  it("replaces them on an agent's edit, and removes the set when none are left, since a set can't be empty", async () => {
+    const send = fakeTable();
+    await agentsRepo().update(ann, "r", "a1", { skills: ["notes", "pr-review"] });
+    await agentsRepo().update(ann, "r", "a1", { skills: [] });
+    const [[set]] = transactions(send);
+    expect(set!.Update!.UpdateExpression).toMatch(/^SET .*#skills = :skills/);
+    expect(set!.Update!.ExpressionAttributeValues![":skills"]).toEqual(new Set(["notes", "pr-review"]));
+    const [removed] = writes(send).filter((c) => c instanceof UpdateCommand) as UpdateCommand[];
+    expect(removed!.input.UpdateExpression).toMatch(/ REMOVE skills$/);
+    expect(removed!.input.ExpressionAttributeValues).not.toHaveProperty(":skills");
+  });
+
+  it("grants only skills the room still has when the write lands, marking each so its delete can't miss the grant", async () => {
+    const send = fakeTable();
+    await agentsRepo().update(ann, "r", "a1", { skills: ["notes", "pr-review"] });
+    const [items] = transactions(send);
+    expect(items!.slice(1).map((i) => i.Update!.Key)).toEqual([{ pk: "ROOM#r", sk: "SKILL#notes" }, { pk: "ROOM#r", sk: "SKILL#pr-review" }]);
+    fakeTable({ noSkill: "pr-review" });
+    await expect(agentsRepo().update(ann, "r", "a1", { skills: ["notes", "pr-review"] })).rejects.toThrow("There's no skill pr-review in this room.");
+    await expect(agentsRepo().createByAgent("r", { ...scout, name: "helper", skills: ["pr-review"] }, { agentId: "a1", name: "scout" }))
+      .rejects.toThrow("There's no skill pr-review in this room.");
+  });
+});
+
 describe("agents repo: the global count of each name", () => {
   it("a create counts its name in the same transaction", async () => {
     const send = fakeTable();
@@ -106,5 +153,16 @@ describe("agents repo: the global count of each name", () => {
     const send = fakeTable({ uncounted: true });
     await agentsRepo().remove(ann, "r", "a1");
     expect(transactions(send).map(countChanges)).toEqual([["scout: -1"], []]);
+  });
+});
+
+describe("agents repo: skills", () => {
+  it("gives an agent's skills as sorted names, since the table keeps them as a string set and JSON has no sets", async () => {
+    vi.spyOn(docClient(), "send").mockImplementation((async (c: unknown) => {
+      if (c instanceof GetCommand) return { Item: { ...stored, skills: new Set(["pr-review", "notes"]) } };
+      return { Items: [{ ...stored, skills: new Set(["pr-review", "notes"]) }, { pk: "ROOM#r", sk: "AGENT#agent", agentId: "agent", skills: new Set(["notes"]) }] };
+    }) as never);
+    expect((await agentsRepo().byId("r", "a1"))?.skills).toEqual(["notes", "pr-review"]);
+    expect((await agentsRepo().list("r")).map((a) => [a.name, a.skills])).toEqual([["agent", ["notes"]], ["scout", ["notes", "pr-review"]]]);
   });
 });

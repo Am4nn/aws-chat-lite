@@ -20,6 +20,7 @@ import { toolChecks } from "./smoke-tools.js";
 import { mcpChecks } from "./smoke-mcp.js";
 import { agentChecks } from "./smoke-agents.js";
 import { mediaChecks } from "./smoke-media.js";
+import { skillChecks } from "./smoke-skills.js";
 
 /** Where a broken run leaves its screenshots, under the scripts workspace. */
 const FAILURE_DIR = "smoke-failure";
@@ -183,6 +184,7 @@ async function main() {
     await toolChecks(stamp, { page: ownerPage, name: owner }, { page: guestPage, name: guest });
     await mcpChecks(stamp, { page: ownerPage, name: owner }, { page: guestPage, name: guest });
     await agentChecks(stamp, { page: ownerPage, name: owner }, { page: guestPage, name: guest });
+    await skillChecks(stamp, { page: ownerPage, name: owner }, { page: guestPage, name: guest });
     await mediaChecks(stamp, { page: ownerPage, name: owner }, { page: guestPage, name: guest });
     await emptyHomeCheck(browser, newcomer);
   } catch (e) {

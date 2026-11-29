@@ -29,7 +29,8 @@
     "@smithy/hash-node": "^4.5.2",
     "@smithy/signature-v4": "^5.7.5",
     "undici": "^7.30.2",
-    "web-push": "^3.6.7"
+    "web-push": "^3.6.7",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@smithy/eventstream-codec": "^4.5.2",

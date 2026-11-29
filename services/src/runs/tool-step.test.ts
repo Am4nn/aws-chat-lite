@@ -19,7 +19,9 @@ const fake = vi.hoisted(() => ({
   mcp: [] as unknown[], addTaint: vi.fn(async () => {}), runSandbox: vi.fn(async () => ({ ok: true, output: "4", ms: 5 })),
   mode: "ask", internet: false, taint: [] as string[], send: vi.fn(),
   createByAgent: vi.fn(async (_roomId: string, input: { name: string }) => input),
+  readFile: vi.fn(async () => "Check the tests first."),
 }));
+vi.mock("../skills/repo.js", () => ({ skillsRepo: () => ({ readFile: fake.readFile, versionFiles: async () => [], get: async () => null }) }));
 vi.mock("./repo.js", () => ({ runsRepo: () => runs }));
 vi.mock("./notify.js", () => ({ notifyRun: async () => {} }));
 vi.mock("../audit/repo.js", () => ({ auditRepo: () => audit }));
@@ -54,7 +56,7 @@ process.env.MODEL_GATEWAY = "fake";
 const run = {
   runId: "run1", roomId: "r1", threadId: "t1", number: 3, agentId: "agent", status: "running", pick: "sonnet", pickBy: "pick",
   model: "claude-sonnet-5-5", startedBy: "aman", startedAt: new Date().toISOString(), deadAt: "2026-11-12T02:00:00.000Z",
-  firstSeq: 1, seenSeq: 1, steps: 0, costMicros: 0, agent: { ...BUILT_IN, tools: ["images", "sandbox"] }, others: [],
+  firstSeq: 1, seenSeq: 1, steps: 0, costMicros: 0, agent: { ...BUILT_IN, tools: ["images", "sandbox"] }, others: [], skills: [],
 } satisfies RoutedRun;
 
 beforeEach(() => {
@@ -199,6 +201,50 @@ describe("toolStep", () => {
       expect(appended.find((e) => e.type === "step.finished")).toMatchObject({
         ok: false, output: "This write may or may not have happened (the step was interrupted). Check the room's agents before trying again.",
       });
+    });
+  });
+
+  it("never saves an agent's skill draft twice: a step found already started tells the model to check the room's skills", async () => {
+    const drafter = { ...run, agent: { ...BUILT_IN, tools: ["skills" as const] } };
+    const call = { id: "c1", name: "skill_save", input: { name: "notes", draftId: "d1", files: [] } };
+    runs.allEvents.mockResolvedValueOnce([{ type: "step.started", step: 1, call, detail: "notes", seq: 5, at: "2026-11-12T00:00:00.000Z" }]);
+    const appended = logged();
+    await toolStep(drafter, call, { ...deniedBy("bea", call), status: "approved", byId: "u-bea" });
+    expect(appended.find((e) => e.type === "step.finished")).toMatchObject({
+      ok: false, output: "This write may or may not have happened (the step was interrupted). Check the room's skills before trying again.",
+    });
+  });
+
+  describe("a skill read", () => {
+    const reviewer = { ...run, skills: [{ name: "pr-review", skillId: "s1", version: 2, description: "Reviews PRs", requires: [] }] };
+    const read = { id: "c1", name: "skill_read", input: { name: "pr-review" } };
+
+    it("reads the fixed version without asking, even in Ask, shown as the skill it uses and logged in the audit", async () => {
+      const appended = logged();
+      await toolStep(reviewer, read);
+      expect(fake.readFile).toHaveBeenCalledWith("s1", 2, "SKILL.md");
+      expect(appended.find((e) => e.type === "step.started")).toMatchObject({ detail: "Using pr-review" });
+      expect(appended.find((e) => e.type === "step.finished")).toMatchObject({ ok: true, output: expect.stringContaining("Check the tests first.") });
+      expect(audit.record).toHaveBeenCalledWith("r1", expect.objectContaining({ tool: "skill_read", detail: "Using pr-review" }));
+      expect(fake.addTaint).not.toHaveBeenCalled();
+    });
+
+    it("is unknown to an agent with no skills", async () => {
+      const appended = logged();
+      await toolStep(run, read);
+      expect(fake.readFile).not.toHaveBeenCalled();
+      expect(appended.find((e) => e.type === "step.finished")).toMatchObject({ ok: false, output: "Unknown tool skill_read." });
+    });
+
+    it("reads a private version only in a thread that already holds private content", async () => {
+      const secret = { ...run, skills: [{ ...reviewer.skills[0]!, private: true }] };
+      const appended = logged();
+      await toolStep(secret, read);
+      expect(fake.readFile).not.toHaveBeenCalled();
+      expect(appended.find((e) => e.type === "step.finished")).toMatchObject({ ok: false, output: expect.stringContaining("private content") });
+      fake.taint = ["attachment"];
+      await toolStep(secret, read);
+      expect(fake.readFile).toHaveBeenCalledWith("s1", 2, "SKILL.md");
     });
   });
 

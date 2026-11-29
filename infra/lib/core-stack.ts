@@ -25,6 +25,8 @@ import { addOAuth } from "./oauth.js";
 import { addSandbox } from "./sandbox.js";
 import { addMedia } from "./media.js";
 import { addSchedules } from "./schedules.js";
+import { addSkills } from "./skills.js";
+import { addSkillsLibrary } from "./skills-library.js";
 import { addAgents } from "./agents.js";
 import { addOps } from "./ops.js";
 import { addWeb, WEB_BUILD, type WebBuild } from "./web.js";
@@ -113,6 +115,8 @@ export class CoreStack extends Stack {
     this.runs = addRuns(this);
     addSandbox(this, this.runs.runFn);
     addFiles(this, files);
+    addSkills(this, files);
+    addSkillsLibrary(this, files);
     this.push = addMedia(this, files);
     // Whatever posts a message (a mention), ends a run or asks for an approval queues a push.
     this.allowPush(this.live.liveFn);
@@ -140,12 +144,20 @@ export class CoreStack extends Stack {
     if (props.config.prod) addOps(this, prefix, props.config.prod.alertEmail);
   }
 
+  /**
+   * One integration per function, shared by all its routes. A stack holds at most 500 resources, and an integration
+   * per route would spend one on every route.
+   */
+  private readonly integrations = new Map<lambda.IFunction, HttpLambdaIntegration>();
+
   /** Adds a route; JWT-protected unless `public`. */
   route(method: string, path: string, fn: lambda.IFunction, opts: { public?: boolean } = {}) {
+    let integration = this.integrations.get(fn);
+    if (!integration) this.integrations.set(fn, integration = new HttpLambdaIntegration(`Int-${fn.node.id}`, fn));
     this.api.addRoutes({
       path,
       methods: [method as apigwv2.HttpMethod],
-      integration: new HttpLambdaIntegration(`Int-${method}-${path}`, fn),
+      integration,
       authorizer: opts.public ? undefined : this.auth.authorizer,
     });
   }

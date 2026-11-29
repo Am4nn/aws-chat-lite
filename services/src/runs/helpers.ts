@@ -10,7 +10,9 @@ import type { RunEvent, ToolKind } from "../threads/types.js";
 import { answerOf, inLane, stepEvent } from "./context.js";
 import { notifyRun } from "./notify.js";
 import { runsRepo } from "./repo.js";
+import { skillsRepo } from "../skills/repo.js";
 import { roomDefaultModel } from "./start.js";
+import { fixedVersions, skillCards } from "./skills.js";
 import { chooseModel } from "./routing.js";
 import { auditTool, costOf, laneName, limitsReached, type End, type RoutedRun, type StepResult } from "./steps.js";
 import { DELEGATE, firstLine, type AgentCard } from "./tools.js";
@@ -74,7 +76,13 @@ export async function startHelper(
   // Helpers work one at a time, each in the lane after the last one's.
   const helpers = events.filter((e) => e.type === "helper.started");
   const lane = helpers.find((e) => e.step === step)?.lane ?? helpers.length + 1;
-  const helper: RoutedRun = { ...run, agent: { ...agent, tools: helperKinds(agent.tools, run.model) }, others: [], steps: step, helper: { lane, step, task, parent: run.agent.name } };
+  // A helper uses its own agent's skills, at the versions they have as it starts. This step's result is checkpointed,
+  // so every step of the helper, retried or replayed, reads those same versions.
+  const granted = await skillsRepo().grantedTo(run.roomId, agent.agentId);
+  const helper: RoutedRun = {
+    ...run, agent: { ...agent, tools: helperKinds(agent.tools, run.model) }, others: [], skills: skillCards(granted, fixedVersions(granted)),
+    steps: step, helper: { lane, step, task, parent: run.agent.name },
+  };
   const [thread, roomDefault] = await Promise.all([threadsRepo().threadById(run.roomId, run.threadId), roomDefaultModel(run.roomId)]);
   const pick = resolvePick(undefined, agent.model === "room" ? roomDefault : agent.model, mergeTaint(thread?.taint ?? [], taint));
   const writer = await runs.eventWriter(run.runId, lane);

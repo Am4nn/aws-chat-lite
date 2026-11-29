@@ -85,6 +85,9 @@ export function parseListing(stdout: string): Listing {
   throw new Error("Bad sandbox listing");
 }
 
+/** Empties the skills folder, for a step by another agent than the one whose skills it holds. */
+export const CLEAR_SKILLS_CODE = "rm -rf -- .skills";
+
 /**
  * Removes files, then any folders that leaves empty, so a room file can take the place of a folder the room no longer
  * has. Room paths hold no newline, so one per line is safe; a path that can't be removed is left for the next step.

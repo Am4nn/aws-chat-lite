@@ -15,6 +15,8 @@ const runs = {
 const threads = { threadById: vi.fn() };
 const agents = { byId: vi.fn() };
 const audit = { record: vi.fn() };
+const skills = { grantedTo: vi.fn() };
+vi.mock("../skills/repo.js", () => ({ skillsRepo: () => skills }));
 vi.mock("../audit/repo.js", () => ({ auditRepo: () => audit }));
 vi.mock("../agents/repo.js", () => ({ agentsRepo: () => agents }));
 vi.mock("./repo.js", () => ({ runsRepo: () => runs }));
@@ -63,6 +65,7 @@ describe("startHelper", () => {
     runId: "run1", roomId: "r1", threadId: "t1", number: 1, agentId: "agent", status: "running", pick: "sonnet", pickBy: "pick",
     model: "claude-sonnet-5-5", startedBy: "aman", startedAt: "2026-11-12T00:00:00.000Z", deadAt: "2026-11-12T01:00:00.000Z",
     firstSeq: 1, seenSeq: 1, steps: 1, costMicros: 0, agent: BUILT_IN, others: [agentCard(researcher)],
+    skills: [{ name: "pr-review", skillId: "s1", version: 1, description: "Reviews PRs", requires: [] }],
   } satisfies RoutedRun;
   const call = { id: "c1", name: "delegate", input: { agent: "researcher", task: "Look it up." } };
 
@@ -70,6 +73,7 @@ describe("startHelper", () => {
     vi.clearAllMocks();
     threads.threadById.mockResolvedValue({ taint: [] });
     agents.byId.mockResolvedValue(researcher);
+    skills.grantedTo.mockResolvedValue([]);
     runs.recorded.mockResolvedValue({ model: "claude-haiku-5-5", by: "auto", costMicros: 0 });
   });
 
@@ -87,6 +91,16 @@ describe("startHelper", () => {
     const handover = await startHelper(run, call, []);
     expect(agents.byId).toHaveBeenCalledWith("r1", "a1");
     expect("helper" in handover && handover.helper.agent).toMatchObject({ name: "researcher", instructions: "Find sources.\nCite them." });
+  });
+
+  it("hands the helper its own skills at their current versions, never those of the agent that delegated", async () => {
+    expect((await startHelper(run, call, []) as { helper: RoutedRun }).helper.skills).toEqual([]);
+    skills.grantedTo.mockResolvedValue([{
+      name: "sources", skillId: "s2", source: "room", pinned: 3, latest: 4, description: "Cites sources", requires: ["web"], agents: ["a1"],
+    }]);
+    const { helper } = await startHelper(run, call, []) as { helper: RoutedRun };
+    expect(skills.grantedTo).toHaveBeenCalledWith("r1", "a1");
+    expect(helper.skills).toEqual([{ name: "sources", skillId: "s2", version: 3, description: "Cites sources", requires: ["web"] }]);
   });
 
   it("logs the hand-off in the room's audit, keyed by the delegate step's start", async () => {

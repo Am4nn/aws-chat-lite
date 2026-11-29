@@ -1,6 +1,7 @@
 export type Role = "owner" | "admin" | "member";
 
-export type Me = { userId: string; username: string; isCreator: boolean };
+/** `isAdmin`: in the app's `admins` group, which curates the global skill library. */
+export type Me = { userId: string; username: string; isCreator: boolean; isAdmin: boolean };
 
 /** `mentions`: how many times I was mentioned there since I last read, across its chats. */
 export type RoomSummary = { roomId: string; name: string; role: Role; mentions: number };
@@ -160,13 +161,13 @@ export type McpConnection = {
   addedAt: string;
 };
 export type McpApp = { grantId: string; clientName: string; scopes: Scope[]; createdAt: string; lastUsedAt: string };
-export type AuditKind = "asked" | "tool" | "approved" | "denied" | "expired" | "cancelled" | "connected" | "disconnected" | "timeout" | "mode" | "cap";
+export type AuditKind = "asked" | "tool" | "approved" | "denied" | "expired" | "cancelled" | "connected" | "disconnected" | "timeout" | "mode" | "cap" | "skill";
 export type AuditEntry = {
   id: string; at: string; actor: string; kind: AuditKind; threadNumber?: number; tool?: string; detail: string; agent?: string;
 };
 
 // Agents, memory and schedules: mirrors services/src/threads/types.ts.
-export type ToolKind = "sandbox" | "web" | "github" | "mcp" | "images" | "room_read" | "room_post" | "room_agents";
+export type ToolKind = "sandbox" | "web" | "github" | "mcp" | "images" | "room_read" | "room_post" | "room_agents" | "skills";
 export type Delegates = "all" | string[];
 export type AgentModel = ModelPick | "room";
 export type Agent = {
@@ -198,3 +199,41 @@ export type FileAuthor = { kind: "member"; userId: string; name: string } | { ki
 export type RoomFile = { path: string; size: number; contentType: string; v: number; updatedAt: string; updatedBy: FileAuthor };
 /** A long list ends with an "…and N more" entry. */
 export type FilesSynced = { written: string[]; deleted: string[]; notes: string[] };
+
+// Skills: mirrors services/src/skills/model.ts.
+export type SkillFile = { path: string; size: number; type: string; sha256: string };
+export type SkillVersion = {
+  skillId: string; version: number; files: SkillFile[]; createdBy: string; createdAt: string; approvedBy?: string; private?: boolean;
+};
+/** A room's view of one skill: its own, or an install of a global skill pinned at a version. `agents`: the agentIds granted it. */
+export type RoomSkill = {
+  name: string; skillId: string; source: "room" | "global"; pinned: number; latest: number;
+  description: string; requires: ToolKind[]; agents: string[];
+  /** The pinned version was drafted from a thread holding private content. */
+  private?: boolean;
+};
+export type SkillVersionInfo = { version: number; createdBy: string; createdAt: string };
+/** One skill's page: its versions, and the files of the version asked for (the pinned one by default). */
+export type SkillDetail = { skill: RoomSkill; versions: SkillVersionInfo[]; files: SkillFile[] };
+/** A skill folder waiting for an owner or admin to look through it: an uploaded zip or a GitHub import. */
+export type SkillDraft = { draftId: string; files: SkillFile[]; name: string; description: string };
+
+// The global skill library.
+export type SkillMeta = {
+  skillId: string; name: string; description: string; requires: ToolKind[]; scope: "room" | "global";
+  roomId?: string; latest: number; createdBy: string; createdAt: string; deprecated?: boolean;
+};
+export type LibrarySkill = SkillMeta & { versions: SkillVersionInfo[] };
+/** One library skill at one version: its files, with every version it has. */
+export type LibrarySkillDetail = { skill: SkillMeta; versions: SkillVersionInfo[]; files: SkillFile[] };
+/** `omitted`: too big to come with the diff; each side is read from its version's `/file` route. */
+export type SkillDiffFile = { path: string; change: "added" | "removed" | "changed"; before?: string; after?: string; omitted?: true };
+/**
+ * A room skill version sent to the library, waiting for an admin. `globalName` and `globalLatest` are set when it is a
+ * new version of a global skill this room published before; without them, a catalog skill of the same name is a clash
+ * to rename.
+ */
+export type PublishRequest = {
+  requestId: string; roomId: string; skillId: string; name: string; description: string; version: number;
+  by: string; createdAt: string; files: SkillFile[]; globalName?: string; globalLatest?: number;
+};

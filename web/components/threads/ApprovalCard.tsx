@@ -10,24 +10,29 @@ import { useNow } from "@/lib/client/useNow";
 import { dur, easeOut, instant, spring } from "@/lib/motion";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/overlays/Toast";
+import { SkillDraftCard } from "./SkillDraftCard";
 
 const GROW = { duration: 0.5, ease: easeOut };
 const EXPIRY_TICK_MS = 15_000;
 
 type Props = {
+  roomId: string;
   runId: string;
   approval: ApprovalItem;
   meName: string;
+  /** I own or administer the room, so I may read and approve an agent's skill draft. */
+  canReviewSkills: boolean;
   /** It appeared during the run, so it grows in; one in a replayed run is just there. */
   enter: boolean;
 };
 
 /**
- * A write the agent wants to make, or a web call from a thread with private content, waiting for any member. Details shows the exact input that will run. A decision
- * shows at once; the card then shrinks into a one-line record of how it settled, which the run's own
- * `approval.settled` confirms (or, after a 409, supplies).
+ * A write the agent wants to make, or a web call from a thread with private content, waiting for any member; an
+ * agent's skill draft waits for an owner or admin, and shows every file it would save. Details shows the exact input
+ * that will run. A decision shows at once; the card then shrinks into a one-line record of how it settled, which the
+ * run's own `approval.settled` confirms (or, after a 409, supplies).
  */
-export function ApprovalCard({ runId, approval: a, meName, enter }: Props) {
+export function ApprovalCard({ roomId, runId, approval: a, meName, canReviewSkills, enter }: Props) {
   const reduced = useReducedMotion();
   const toast = useToast();
   const [local, setLocal] = useState<LocalDecision>(null);
@@ -44,7 +49,10 @@ export function ApprovalCard({ runId, approval: a, meName, enter }: Props) {
     ? { status: local.decision === "approve" ? "approved" as const : "denied" as const, by: meName }
     : null;
   const settled = a.status === "pending" ? mine : { status: a.status, by: a.by, stoppedFirst: a.stoppedFirst };
-  const kind = a.call.name.startsWith("web_") ? "web call from a private thread" : "write action";
+  const skill = a.call.name === "skill_save";
+  const kind = skill ? (a.call.input.base === undefined ? "new skill" : "new version of a skill")
+    : a.call.name.startsWith("web_") ? "web call from a private thread" : "write action";
+  const who = skill ? "owners and admins can approve" : "anyone in the room can approve";
   const conflict = local && "conflict" in local ? local.conflict : null;
 
   return (
@@ -83,22 +91,26 @@ export function ApprovalCard({ runId, approval: a, meName, enter }: Props) {
                 <div className="min-w-[180px] flex-1">
                   <p className="break-words text-[14px] font-semibold">{a.title}</p>
                   <p role={conflict ? "status" : undefined} className="text-[12.5px] text-amber-muted" suppressHydrationWarning>
-                    {conflict ?? `${kind} · anyone in the room can approve · expires in ${remaining(a.expiresAt, now)}`}
+                    {conflict ?? `${kind} · ${who} · expires in ${remaining(a.expiresAt, now)}`}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2 max-sm:basis-full max-sm:justify-end">
                   <Button disabled={!!conflict} onClick={() => void decide("deny")} size="sm">Deny</Button>
-                  <Button variant="amber" disabled={!!conflict} onClick={() => void decide("approve")} size="sm">Approve</Button>
+                  <Button variant="amber" disabled={!!conflict || (skill && !canReviewSkills)} onClick={() => void decide("approve")} size="sm">Approve</Button>
                 </div>
-                <details className="group w-full">
-                  <summary className="flex h-6 w-fit cursor-pointer list-none items-center gap-1 rounded-md text-[12px] text-amber-muted transition-colors hover:text-text [&::-webkit-details-marker]:hidden">
-                    <ChevronRight aria-hidden="true" size={13} className="transition-transform duration-300 group-open:rotate-90" />
-                    Details
-                  </summary>
-                  <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[10px] border border-amber-line bg-ink px-3 py-2.5 font-mono text-[11.5px] leading-[1.6] text-text-body">
-                    {JSON.stringify(a.call.input, null, 2)}
-                  </pre>
-                </details>
+                {skill
+                  ? <SkillDraftCard roomId={roomId} input={a.call.input} canReview={canReviewSkills} />
+                  : (
+                  <details className="group w-full">
+                    <summary className="flex h-6 w-fit cursor-pointer list-none items-center gap-1 rounded-md text-[12px] text-amber-muted transition-colors hover:text-text [&::-webkit-details-marker]:hidden">
+                      <ChevronRight aria-hidden="true" size={13} className="transition-transform duration-300 group-open:rotate-90" />
+                      Details
+                    </summary>
+                    <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[10px] border border-amber-line bg-ink px-3 py-2.5 font-mono text-[11.5px] leading-[1.6] text-text-body">
+                      {JSON.stringify(a.call.input, null, 2)}
+                    </pre>
+                  </details>
+                )}
               </div>
             </motion.div>
           )}

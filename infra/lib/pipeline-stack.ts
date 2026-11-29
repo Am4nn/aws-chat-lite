@@ -1,4 +1,4 @@
-import { type CfnOutput, Duration, Stack, type StackProps } from "aws-cdk-lib";
+import { ArnFormat, type CfnOutput, Duration, Stack, type StackProps } from "aws-cdk-lib";
 import * as codebuild from "aws-cdk-lib/aws-codebuild";
 import * as codepipeline from "aws-cdk-lib/aws-codepipeline";
 import * as iam from "aws-cdk-lib/aws-iam";
@@ -105,11 +105,22 @@ export class PipelineStack extends Stack {
       timeout: Duration.minutes(30),
     });
     watch.addStepDependency(health);
+    // aws lambda invoke exits 0 even when the function threw; the reply's FunctionError says it did.
+    const seed = new pipelines.CodeBuildStep("SeedStarterSkills", {
+      envFromCfnOutputs: { SEED_FN: output("SkillsSeedFnName") },
+      commands: [`failed=$(aws lambda invoke --function-name "$SEED_FN" seed.json --query FunctionError --output text) || exit 1
+cat seed.json
+test "$failed" = None`],
+      rolePolicyStatements: [new iam.PolicyStatement({
+        actions: ["lambda:InvokeFunction"],
+        resources: [this.formatArn({ service: "lambda", resource: "function", resourceName: `${prefix}-skills-seed`, arnFormat: ArnFormat.COLON_RESOURCE_NAME })],
+      })],
+    });
     pipeline.addStage(this.prod, {
       // Approves itself unless the change adds IAM permissions or security group rules; then it mails the topic and
       // waits for a person, as a laptop deploy waits for its y/n.
       pre: [new pipelines.ConfirmPermissionsBroadening("CheckBroadening", { stage: this.prod, notificationTopic: topic })],
-      post: [health, watch],
+      post: [seed, health, watch],
     });
 
     pipeline.buildPipeline();

@@ -49,6 +49,19 @@ describe("decide", () => {
     expect(update.input.ExpressionAttributeValues).toMatchObject({ ":decision": "approved", ":by": "bea", ":byId": "u2" });
   });
 
+  it("lets only the room's owner and admins approve a call that needs one, while any member may deny it", async () => {
+    let role = "member";
+    fakeTable((c) => {
+      if (isMember(c)) return { Item: { role } };
+      if (c instanceof GetCommand) return { Item: { ...stored, status: "pending", managersOnly: true } };
+      return { Attributes: stored };
+    });
+    await expect(approvalsRepo().decide(bea, "run1", 3, "approve")).rejects.toThrow(new Forbidden("Only the room's owner and admins can approve this."));
+    await expect(approvalsRepo().decide(bea, "run1", 3, "deny")).resolves.toMatchObject({ status: "denied" });
+    role = "admin";
+    await expect(approvalsRepo().decide(bea, "run1", 3, "approve")).resolves.toMatchObject({ status: "approved" });
+  });
+
   it("names the winner when someone decided first", async () => {
     fakeTable((c) => {
       if (isMember(c)) return { Item: { role: "member" } };

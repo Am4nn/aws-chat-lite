@@ -91,6 +91,22 @@ describe("the pipeline", () => {
     expect(action("Prod", "WatchAlarms").RunOrder).toBeGreaterThan(action("Prod", "HealthCheck").RunOrder);
   });
 
+  it("puts the starter skills into the library after the deploy, failing when the seed fails, and may invoke only the seed", () => {
+    const seed = action("Prod", "SeedStarterSkills");
+    const commands = commandsOf(seed).join("\n");
+    expect(commands).toContain('aws lambda invoke --function-name "$SEED_FN"');
+    expect(commands).toContain('test "$failed" = None');
+    expect(JSON.parse(seed.Configuration.EnvironmentVariables).map((v: any) => v.name)).toEqual(["SEED_FN"]);
+    const role = projectsById.find(([id]) => id === seed.Configuration.ProjectName.Ref)![1].Properties.ServiceRole["Fn::GetAtt"][0];
+    const invokes = (Object.values(t.findResources("AWS::IAM::Policy")) as any[])
+      .filter((p) => p.Properties.Roles.some((r: any) => r.Ref === role))
+      .flatMap((p) => p.Properties.PolicyDocument.Statement)
+      .filter((s: any) => [s.Action].flat().some((a: string) => a.startsWith("lambda:")));
+    expect(invokes).toHaveLength(1);
+    expect(invokes[0].Action).toBe("lambda:InvokeFunction");
+    expect(JSON.stringify(invokes[0].Resource)).toMatch(/:function:cl-aws-skills-seed"\]\]\}$/);
+  });
+
   it("mails the pipeline topic when a run fails", () => {
     t.hasResourceProperties("AWS::CodeStarNotifications::NotificationRule", {
       EventTypeIds: ["codepipeline-pipeline-pipeline-execution-failed"],

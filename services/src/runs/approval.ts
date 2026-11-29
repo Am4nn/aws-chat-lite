@@ -14,14 +14,16 @@ import { DEAD_AFTER_MS } from "./model.js";
 import { notifyRun } from "./notify.js";
 import { runsRepo } from "./repo.js";
 import { laneOf, limitsReached, models, roomConnections, toolRoom, type RoutedRun } from "./steps.js";
-import { asksFirst, mayRun, runGate } from "./tools.js";
+import { asksFirst, managersOnly, mayRun, runGate } from "./tools.js";
 
 /*
  * The steps around a tool call's wait for a member. Everything the wait depends on is read inside a step, so a
  * replay of the run sees the same values.
  */
 
-type Gate = { asks: false } | { asks: true; timeoutSec: number; title: string; input: Record<string, unknown> };
+/** `managersOnly`: only the room's owner and admins may decide it. */
+type Asking = { timeoutSec: number; title: string; input: Record<string, unknown>; managersOnly?: true };
+type Gate = { asks: false } | ({ asks: true } & Asking);
 
 /**
  * Whether a call waits for a member's approval, as `asksFirst` rules under the room's mode. Only a call the run may
@@ -38,13 +40,16 @@ export async function gateOf(run: RoutedRun, call: ToolCall, taint: TaintSource[
   const thread = await threadsRepo().threadById(run.roomId, run.threadId);
   const seen = mergeTaint(taint, thread?.taint ?? []);
   const rules = { mode: room.approvalMode, sandboxInternet: room.sandboxInternet };
-  if (!asksFirst(tool, seen, rules) || await limitsReached(run)) return { asks: false };
+  if (!asksFirst(tool, seen, rules, call.input) || await limitsReached(run)) return { asks: false };
   const { github, approvalTimeoutSec } = room;
   const env = { ...await toolEnv(process.env.TOOL_MODE, github ?? undefined), room: toolRoom(run, { tainted: isPrivate(seen), postCap: room.postCap }) };
   if ("check" in tool && await tool.check?.(call.input, env)) return { asks: false };
   const input = tool.kind === "github" ? { ...call.input, repo: repoOf(call.input, github ?? undefined) }
     : "pinned" in tool && tool.pinned ? await tool.pinned(call.input, env) : call.input;
-  return { asks: true, timeoutSec: approvalTimeoutSec, title: tool.ask?.(input, env) ?? `Run ${call.name}?`, input };
+  return {
+    asks: true, timeoutSec: approvalTimeoutSec, title: tool.ask?.(input, env) ?? `Run ${call.name}?`, input,
+    ...(managersOnly(tool, call.input) && { managersOnly: true }),
+  };
 }
 
 /**
@@ -56,13 +61,14 @@ export async function gateOf(run: RoutedRun, call: ToolCall, taint: TaintSource[
  * cancels and wakes its own wait.
  */
 export async function requestApproval(
-  run: RoutedRun, call: ToolCall, step: number, gate: { timeoutSec: number; title: string; input: Record<string, unknown> }, callbackId: string,
+  run: RoutedRun, call: ToolCall, step: number, gate: Asking, callbackId: string,
 ): Promise<void> {
   const runs = runsRepo();
   const approvals = approvalsRepo();
   const asked = { ...call, input: gate.input };
   const item = await approvals.open({
     runId: run.runId, roomId: run.roomId, threadId: run.threadId, step, call: asked, title: gate.title, callbackId,
+    ...(gate.managersOnly && { managersOnly: true }),
     expiresAt: new Date(Date.now() + gate.timeoutSec * 1000).toISOString(),
   });
   if (item.status !== "pending") return wakeRun(callbackId);

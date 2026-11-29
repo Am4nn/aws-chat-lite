@@ -5,12 +5,12 @@ import type { RoutedRun } from "./steps.js";
 
 const fake = vi.hoisted(() => ({
   events: [] as RunEvent[], pushed: [] as unknown[], taint: [] as string[], archived: false, cancelled: [] as unknown[][], woken: [] as string[],
-  room: {} as Record<string, unknown>, audited: [] as unknown[],
+  room: {} as Record<string, unknown>, audited: [] as unknown[], opened: [] as Record<string, unknown>[],
 }));
 
 vi.mock("../approvals/repo.js", () => ({
   approvalsRepo: () => ({
-    open: async (a: Record<string, unknown>) => ({ ...a, status: "pending" }),
+    open: async (a: Record<string, unknown>) => (fake.opened.push(a), { ...a, status: "pending" }),
     cancel: async (...args: unknown[]) => (fake.cancelled.push(args), "cb"),
     settle: async () => ({ status: "approved", by: "bea", call: { id: "c1", name: "github_comment", input: {} }, title: "Comment?", requestedAt: "now" }),
   }),
@@ -50,9 +50,17 @@ vi.mock("../rooms/repo.js", () => ({
 }));
 vi.mock("../agents/repo.js", async () => {
   const { BUILT_IN } = await import("../agents/model.js");
-  const scout = { ...BUILT_IN, agentId: "S", name: "scout", builtIn: false, tools: ["room_agents", "web"], delegates: "all" };
+  const scout = { ...BUILT_IN, agentId: "S", name: "scout", builtIn: false, tools: ["room_agents", "web"], delegates: "all", skills: ["pr-review"] };
   return { agentsRepo: () => ({ list: async () => [BUILT_IN, scout], byId: async () => scout }) };
 });
+// The tool itself is tested on its own; here it is only a call that asks.
+vi.mock("../tools/skills/save.js", () => ({
+  SKILL_SAVE: {
+    spec: { name: "skill_save" }, kind: "skills", write: true, managersApprove: true,
+    ask: () => "Add the skill notes to the room?", pinned: async () => ({ name: "notes", draftId: "d1" }),
+  },
+}));
+vi.mock("../skills/repo.js", () => ({ skillsRepo: () => ({ listRoom: async () => [{ name: "pr-review" }] }) }));
 vi.mock("../agents/kinds.js", () => ({ requireOffered: async () => {} }));
 vi.mock("../budget/repo.js", () => ({ budgetRepo: () => ({ withArchived: async () => ({ archived: fake.archived }) }) }));
 
@@ -69,6 +77,7 @@ beforeEach(() => {
   fake.woken = [];
   fake.room = {};
   fake.audited = [];
+  fake.opened = [];
 });
 
 describe("gateOf", () => {
@@ -133,6 +142,22 @@ describe("gateOf", () => {
     });
   });
 
+  it("asks for an owner's or admin's approval of an agent's setup that grants skills, in any mode", async () => {
+    const making = { ...run, model: "claude-sonnet-5-5", agent: { agentId: "S", name: "scout", tools: ["room_agents"] } } as RoutedRun;
+    fake.room = { approvalMode: "bypass" };
+    const create = { id: "c9", name: "agent_create", input: { name: "helper", tools: ["web"], skills: ["pr-review"] } };
+    expect(await gateOf(making, create, [])).toMatchObject({ asks: true, title: "Create @helper (web)?", managersOnly: true });
+    expect(await gateOf(making, { ...create, input: { name: "helper", tools: ["web"] } }, [])).toEqual({ asks: false });
+  });
+
+  it("asks for an owner's or admin's approval of an agent's skill draft, in any mode", async () => {
+    const drafting = { ...run, model: "claude-sonnet-5-5", agent: { tools: ["skills"] } } as RoutedRun;
+    fake.room = { approvalMode: "bypass" };
+    expect(await gateOf(drafting, { id: "c8", name: "skill_save", input: { name: "notes", files: {} } }, [])).toEqual({
+      asks: true, timeoutSec: 600, title: "Add the skill notes to the room?", input: { name: "notes", draftId: "d1" }, managersOnly: true,
+    });
+  });
+
   it("names a GitHub read that has no approval title of its own by its tool", async () => {
     const reading = { ...run, model: "claude-sonnet-5-5", agent: { tools: ["github"] } } as RoutedRun;
     fake.room = { github: { installationId: 1, account: "fake-org", repos: ["fake-org/playground"], addedBy: "aman", addedAt: "now" } };
@@ -152,6 +177,12 @@ describe("requestApproval", () => {
       kind: "approval", roomId: "R", threadId: "T", number: 7, runId: "RUN", step: 3, title: gate.title, userIds: ["u-aman", "u-bea"],
     }]);
     expect(fake.woken).toEqual([]);
+    expect(fake.opened[0]).not.toHaveProperty("managersOnly");
+  });
+
+  it("stores that only owners and admins may decide a call whose gate says so", async () => {
+    await requestApproval(run, call, 3, { ...gate, managersOnly: true }, "cb");
+    expect(fake.opened[0]).toMatchObject({ managersOnly: true });
   });
 
   it("wakes itself when the room was archived before it showed as waiting, which an archive's sweep would miss", async () => {

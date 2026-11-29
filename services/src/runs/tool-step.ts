@@ -4,7 +4,7 @@ import type { User } from "../lib/auth.js";
 import { generateImageStep, imageDeps } from "../images/step.js";
 import { sleep } from "../lib/sleep.js";
 import { mcpServerOf } from "../mcp/client/names.js";
-import type { TokenUsage } from "../models/catalog.js";
+import { modelInfo, type TokenUsage } from "../models/catalog.js";
 import { IMAGE_MODEL } from "../models/images.js";
 import type { ToolCall } from "../models/gateway.js";
 import { isPrivate, mcpTaint, mergeTaint, ROOM_TAINT, type TaintSource } from "../models/privacy.js";
@@ -18,6 +18,7 @@ import type { FilesSynced } from "../workspace/types.js";
 import { stepEvent } from "./context.js";
 import { notifyRun } from "./notify.js";
 import { runsRepo, type Run } from "./repo.js";
+import { readSkill, SKILL_READ, skillReadDetail } from "./skills.js";
 import { asksFirst, IMAGE_GATE, mayRun, runFakeLookup, runGate, SANDBOX_GATE, SANDBOX_TOOL, toolDetail, type Gated } from "./tools.js";
 import {
   auditTool, costOf, laneOf, limitsReached, models, recordCall, roomConnections, toolRoom, watchStop,
@@ -64,16 +65,17 @@ const seenBy = async (run: RoutedRun, taint: TaintSource[]) =>
  * room's mode, its sandbox's internet or the thread's taint may have changed since its gate: if it would ask now, the
  * model is told to call it again, and that call's gate shows the card.
  */
-function heldBack(tool: Gated, settled: Approval | undefined, seen: TaintSource[], room: Room): string | null {
+function heldBack(tool: Gated, settled: Approval | undefined, seen: TaintSource[], room: Room, input: Record<string, unknown>): string | null {
   if (settled) return settled.status === "approved" ? null : unapproved(settled);
   const rules = { mode: room.approvalMode, sandboxInternet: room.sandboxInternet };
-  return asksFirst(tool, seen, rules) ? "This call now needs a room member's approval. Call it again to ask for it." : null;
+  return asksFirst(tool, seen, rules, input) ? "This call now needs a room member's approval. Call it again to ask for it." : null;
 }
 
 /** Where the model can see whether a write it made went through. */
 function writtenTo(tool: Tool, name: string): string {
   if (tool.kind === "mcp") return mcpServerOf(name);
   if (tool.kind === "room_agents") return "the room's agents";
+  if (tool.kind === "skills") return "the room's skills";
   return tool.kind === "room_post" ? "the chat" : "GitHub";
 }
 
@@ -99,7 +101,7 @@ async function runRoomTool(run: RoutedRun, tool: Tool, call: ToolCall, { room, s
   const env = { ...transport, room: toolRoom(run, { tainted: isPrivate(seen), postCap: room.postCap }), approver: approverOf(settled) };
   const input = settled?.call.input ?? call.input;
   // Its own check comes first: a call it refuses never asked, so telling the model to call again would loop.
-  const refused = (await tool.check?.(input, env)) ?? heldBack(tool, settled, seen, room);
+  const refused = (await tool.check?.(input, env)) ?? heldBack(tool, settled, seen, room, input);
   if (refused) return { ok: false, output: refused };
   if (tool.write && rerun) return { ok: false, output: unsure(writtenTo(tool, call.name)) };
   const brings = taintOf(tool, call.name);
@@ -115,6 +117,11 @@ async function runRoomTool(run: RoutedRun, tool: Tool, call: ToolCall, { room, s
  */
 async function runCall(run: RoutedRun, call: ToolCall, offered: boolean, step: number, roomCall: RoomCall): Promise<Outcome> {
   if (!offered) return { ok: false, output: `Unknown tool ${call.name}.` };
+  if (call.name === SKILL_READ) {
+    const seen = await seenBy(run, roomCall.taint);
+    await auditTool(run, roomCall.started, call.name, skillReadDetail(call.input));
+    return readSkill(run.skills, call.input, { privateOk: modelInfo(run.model).privateOk && isPrivate(seen), kinds: run.agent.tools });
+  }
   const tool = findTool(call.name, roomCall.room);
   if (tool) return runRoomTool(run, tool, call, roomCall);
   const sandboxed = call.name === SANDBOX_TOOL.name;
@@ -144,7 +151,7 @@ export async function toolStep(
   const [events, writer, room] = await Promise.all([
     runs.allEvents(run.runId), runs.eventWriter(run.runId, laneOf(run)), roomConnections(run.roomId),
   ]);
-  const offered = mayRun(run.model, models().servedBy(run.model), call.name, room, run.agent.tools);
+  const offered = call.name === SKILL_READ ? run.skills.length > 0 : mayRun(run.model, models().servedBy(run.model), call.name, room, run.agent.tools);
   const gate = offered ? runGate(call.name) : undefined;
   const imaging = gate === IMAGE_GATE;
   // The run's cost after an image step: its usage events, an earlier attempt's charge included, plus this attempt's.
@@ -158,7 +165,7 @@ export async function toolStep(
     return await runs.recorded<StepResult>(run.runId, `sandbox-${step}`) ?? billSandbox(run, writer, events, step, done.ms);
   }
 
-  const held = gate ? heldBack(gate, settled, await seenBy(run, taint), room) : null;
+  const held = gate ? heldBack(gate, settled, await seenBy(run, taint), room, call.input) : null;
   const sandboxed = gate === SANDBOX_GATE && !held;
   if (sandboxed) await threadsRepo().addTaint(run.roomId, run.number, ["sandbox"]);
   const before = stepEvent(events, "step.started", step);

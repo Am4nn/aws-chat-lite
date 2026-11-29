@@ -8,7 +8,8 @@ import { bff, errorText } from "@/lib/client/bff";
 import { useLiveEvent } from "@/lib/client/LiveProvider";
 import { removeOptimistically } from "@/lib/client/optimistic";
 import { swap } from "@/lib/motion";
-import type { Agent, ModelOption, Role, RoomSummary, ToolKind } from "@/lib/types";
+import { skillsApi } from "@/lib/client/skills";
+import { isAdmin, type Agent, type ModelOption, type Role, type RoomSummary, type ToolKind } from "@/lib/types";
 import { Confirm } from "@/components/overlays/Confirm";
 import { Modal } from "@/components/overlays/Modal";
 import { useToast } from "@/components/overlays/Toast";
@@ -16,7 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { MenuItem, RowMenu } from "@/components/ui/RowMenu";
 import { PanelLoading } from "@/components/ui/PanelLoading";
 import { PanelSection } from "@/components/ui/PanelSection";
-import { AgentForm, TOOL_KINDS, type AgentInput } from "./AgentForm";
+import { AgentForm, TOOL_KINDS, type AgentInput, type SkillGrant } from "./AgentForm";
 import { AgentAvatar } from "@/components/ui/AgentAvatar";
 import { useRoomData } from "./useRoomData";
 
@@ -39,13 +40,14 @@ export function AgentsPanel({ roomId, me, rooms, models, archived }: {
   const [busy, setBusy] = useState(false);
   const base = `/bff/api/rooms/${roomId}/agents`;
   const targets = copyTargets(rooms, roomId);
+  const canGrantSkills = isAdmin(me.role) && !archived;
   const { data, setData, failed, reload } = useRoomData<Agents>(base);
   const setAgents = (change: (list: Agent[]) => Agent[]) => setData((d) => d && { ...d, agents: change(d.agents) });
   const refetch = (e: { roomId: string }) => e.roomId === roomId && reload();
   useLiveEvent("agents.changed", refetch);
   useLiveEvent("room.updated", refetch);
 
-  async function save(agent: Agent | undefined, input: AgentInput) {
+  async function save(agent: Agent | undefined, input: AgentInput, skills: SkillGrant[]) {
     setBusy(true);
     try {
       // The built-in @agent can't be renamed, so its name isn't sent at all.
@@ -55,6 +57,10 @@ export function AgentsPanel({ roomId, me, rooms, models, archived }: {
         : await bff<{ agent: Agent }>(base, { body: input });
       setAgents((list) => (agent ? list.map((a) => (a.agentId === saved.agentId ? saved : a)) : [...list, saved]));
       setEditing(null);
+      // A new agent has no id until it is saved, so its skills are granted after. The form is closed by then, so a
+      // refused grant can't lead to saving the agent twice.
+      await Promise.all(skills.map(({ name, others, on }) =>
+        bff(`${skillsApi(roomId)}/${name}/agents`, { method: "PUT", body: { agentIds: on ? [...others, saved.agentId] : others } })));
     } catch (e) {
       toast(errorText(e), "error");
     } finally {
@@ -96,7 +102,10 @@ export function AgentsPanel({ roomId, me, rooms, models, archived }: {
                   {editing === a.agentId
                     ? (
                       <motion.div key="form" {...swap}>
-                        <AgentForm initial={a} others={data.agents.filter((o) => o.agentId !== a.agentId)} kinds={data.kinds} brief={data.brief} models={models} busy={busy} onCancel={() => setEditing(null)} onSubmit={(input) => save(a, input)} />
+                        <AgentForm
+                          roomId={roomId} initial={a} others={data.agents.filter((o) => o.agentId !== a.agentId)} kinds={data.kinds} brief={data.brief}
+                          models={models} canGrantSkills={canGrantSkills} busy={busy} onCancel={() => setEditing(null)} onSubmit={(input, skills) => save(a, input, skills)}
+                        />
                       </motion.div>
                     )
                     : (
@@ -130,7 +139,10 @@ export function AgentsPanel({ roomId, me, rooms, models, archived }: {
         </ul>
       )}
       {data && editing === "new" && (
-        <AgentForm others={data.agents} kinds={data.kinds} brief={data.brief} models={models} busy={busy} onCancel={() => setEditing(null)} onSubmit={(input) => save(undefined, input)} />
+        <AgentForm
+          roomId={roomId} others={data.agents} kinds={data.kinds} brief={data.brief} models={models} canGrantSkills={canGrantSkills}
+          busy={busy} onCancel={() => setEditing(null)} onSubmit={(input, skills) => save(undefined, input, skills)}
+        />
       )}
 
       <Modal open={!!deleting} onClose={() => setDeleting(null)} title={`Delete @${deleting?.name}?`}>

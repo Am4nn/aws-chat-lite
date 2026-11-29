@@ -5,6 +5,7 @@ import { budgetRepo } from "../budget/repo.js";
 import { connectionsRepo } from "../connections/repo.js";
 import { gateway } from "../models/index.js";
 import type { ModelChunk, ModelGateway, ModelRequest, ToolCall } from "../models/gateway.js";
+import { skillsRepo } from "../skills/repo.js";
 import { isNumberedName } from "../threads/model.js";
 import { threadsRepo } from "../threads/repo.js";
 import type { Agent, RunEndStatus, RunEvent } from "../threads/types.js";
@@ -13,6 +14,7 @@ import { finishRun } from "./finish.js";
 import { endReason, stoppedBy } from "./model.js";
 import { notifyRun } from "./notify.js";
 import { runsRepo, type Run } from "./repo.js";
+import { fixedVersions, skillCards, type SkillCard } from "./skills.js";
 import { agentCard, type AgentCard } from "./tools.js";
 
 /*
@@ -32,8 +34,9 @@ type Helper = { lane: number; step: number; task: string; parent: string };
 /**
  * A run once its model is settled, with the agent that answers it and the room's other agents, as `load` read them.
  * A helper works on the same run from its own lane, with its own agent and model, and no others: it can't hand on.
+ * `skills` are those of the lane's agent.
  */
-export type RoutedRun = Run & { model: string; agent: Agent; others: AgentCard[]; helper?: Helper };
+export type RoutedRun = Run & { model: string; agent: Agent; others: AgentCard[]; skills: SkillCard[]; helper?: Helper };
 
 export const laneOf = (run: RoutedRun) => run.helper?.lane ?? 0;
 /**
@@ -66,17 +69,25 @@ export const auditTool = (run: RoutedRun, started: RunEvent, tool: string, detai
 /**
  * Null when the run is already over (its start failed after the invoke was accepted). The agent is read once, here,
  * so an edit made while the run works applies from the next run on. One deleted since the run started is the built-in.
+ * So are its skills: the run fixes their versions, so a version saved meanwhile waits for the next run too.
  */
-export async function load(runId: string): Promise<{ run: Run; provisional: boolean; agent: Agent; others: AgentCard[] } | null> {
-  const run = await runsRepo().getRun(runId);
-  if (run?.status !== "running") return null;
+export async function load(runId: string): Promise<{ run: Run; provisional: boolean; agent: Agent; others: AgentCard[]; skills: SkillCard[] } | null> {
+  const runs = runsRepo();
+  const loaded = await runs.getRun(runId);
+  if (loaded?.status !== "running") return null;
   const agents = agentsRepo();
   const [thread, stored, all] = await Promise.all([
-    threadsRepo().threadById(run.roomId, run.threadId), agents.byId(run.roomId, run.agentId), agents.list(run.roomId),
+    threadsRepo().threadById(loaded.roomId, loaded.threadId), agents.byId(loaded.roomId, loaded.agentId), agents.list(loaded.roomId),
   ]);
   const agent = agentOrDefault(stored);
+  const granted = await skillsRepo().grantedTo(loaded.roomId, agent.agentId);
+  const skillVersions = await runs.fixSkills(runId, fixedVersions(granted));
+  const others = all.filter((a) => a.agentId !== agent.agentId && delegatesTo(agent, a.agentId)).map(agentCard);
   // A thread keeps its `thread-<N>` name until someone or a run names it; names like that can't be picked.
-  return { run, provisional: !!thread && isNumberedName(thread.name), agent, others: all.filter((a) => a.agentId !== agent.agentId && delegatesTo(agent, a.agentId)).map(agentCard) };
+  return {
+    run: { ...loaded, skillVersions }, provisional: !!thread && isNumberedName(thread.name), agent, others,
+    skills: skillCards(granted, skillVersions),
+  };
 }
 
 /**

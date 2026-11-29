@@ -35,6 +35,8 @@ type Props = {
   /** The thread says this run is still going (the stream can lag a moment behind). */
   active: boolean;
   meName: string;
+  /** I own or administer the room, so I review an agent's skill drafts. */
+  canReviewSkills: boolean;
   members: Mentionable[];
   onRetry: (clientId: string) => void;
   onDiscard: (clientId: string) => void;
@@ -51,7 +53,7 @@ const ENDINGS: Record<Exclude<RunEndStatus, "done">, { label: string; icon: type
  * answer word by word. Once its answer is stored the rows fold into a "N steps" toggle (keyed by run, this is the
  * same component, so the fold animates), and opening it replays the run's events.
  */
-export function RunBlock({ roomId, runId, agent, answer, steers, pending, active, meName, members, onRetry, onDiscard }: Props) {
+export function RunBlock({ roomId, runId, agent, answer, steers, pending, active, meName, canReviewSkills, members, onRetry, onDiscard }: Props) {
   const reduced = useReducedMotion();
   const { models } = useModels();
   const pathname = usePathname();
@@ -127,7 +129,7 @@ export function RunBlock({ roomId, runId, agent, answer, steers, pending, active
             <AnimatePresence initial={false}>
               {rows.map((row) => {
                 if (row.kind === "step") return <StepRow key={row.key} roomId={roomId} step={row.step} enter={!stored} />;
-                if (row.kind === "approval") return <ApprovalCard key={row.key} runId={runId} approval={row.approval} meName={meName} enter={!stored} />;
+                if (row.kind === "approval") return <ApprovalCard key={row.key} roomId={roomId} runId={runId} approval={row.approval} meName={meName} canReviewSkills={canReviewSkills} enter={!stored} />;
                 return (
                   <SteerBubble
                     key={row.key} row={row} mine={!row.authorName || row.authorName === meName} startedAt={run.startedAt}

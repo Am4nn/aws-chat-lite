@@ -1,6 +1,7 @@
 import { CODE } from "../chat/mentions.js";
 import { ValidationError } from "../lib/errors.js";
 import { parsePick } from "../models/picks.js";
+import { SKILL_LIMITS } from "../skills/model.js";
 import { can, type Role } from "../rooms/access.js";
 import type { Agent, AgentModel, Delegates, ToolKind } from "../threads/types.js";
 
@@ -11,7 +12,7 @@ const NAME = /^[a-z][a-z0-9-]{1,31}$/;
 /** Mentions already give these a meaning: the built-in agent, the whole room and the scheduled messages' author. */
 const RESERVED = new Set(["agent", "everyone", "schedule"]);
 const BASE_KINDS: ToolKind[] = ["github", "images", "mcp", "sandbox", "web"];
-export const ROOM_KINDS: ToolKind[] = ["room_agents", "room_post", "room_read"];
+export const ROOM_KINDS: ToolKind[] = ["room_agents", "room_post", "room_read", "skills"];
 export const KINDS: ToolKind[] = [...BASE_KINDS, ...ROOM_KINDS].sort();
 
 /**
@@ -67,19 +68,30 @@ export function delegateList(raw: unknown): Delegates {
 export const delegatesTo = (agent: Pick<Agent, "delegates">, agentId: string): boolean =>
   agent.delegates === undefined || agent.delegates === "all" || agent.delegates.includes(agentId);
 
+/** At most as many as one agent may be granted. */
+export function skillList(raw: unknown): string[] {
+  if (!Array.isArray(raw) || raw.length > SKILL_LIMITS.perAgent || !raw.every((n) => typeof n === "string")) {
+    throw new ValidationError(`skills is a list of up to ${SKILL_LIMITS.perAgent} skill names.`);
+  }
+  return [...new Set<string>(raw)].sort();
+}
+
 /**
- * Why an agent may not give an agent these kinds and delegates, or null. It gives only what it has itself, so nothing
- * it makes or edits can do more than it can; `names` turns a delegate's id into the name the refusal shows.
+ * Why an agent may not give an agent these kinds, delegates and skills, or null. It gives only what it has itself, so
+ * nothing it makes or edits can do more than it can, and a skill reaches only agents an owner or admin's grant leads
+ * back to; `names` turns a delegate's id into the name the refusal shows.
  */
 export function grantRefusal(
-  creator: { name: string; tools: ToolKind[]; delegates: Delegates }, asked: { tools: ToolKind[]; delegates: Delegates },
+  creator: { name: string; tools: ToolKind[]; delegates: Delegates; skills?: string[] },
+  asked: { tools: ToolKind[]; delegates: Delegates; skills?: string[] },
   names: (agentId: string) => string,
 ): string | null {
   const kinds = asked.tools.filter((k) => !creator.tools.includes(k));
   const delegates = asked.delegates === "all"
     ? creator.delegates === "all" ? [] : ["any agent"]
     : asked.delegates.filter((id) => !delegatesTo(creator, id)).map((id) => `@${names(id)}`);
-  const missing = [...kinds, ...delegates];
+  const skills = (asked.skills ?? []).filter((s) => !creator.skills?.includes(s)).map((s) => `the ${s} skill`);
+  const missing = [...kinds, ...delegates, ...skills];
   return missing.length ? `@${creator.name} can't give what it doesn't have: ${missing.join(", ")}. Ask a member to add it by hand.` : null;
 }
 
