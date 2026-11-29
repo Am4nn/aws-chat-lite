@@ -16,9 +16,9 @@ export function addSkillsLibrary(stack: CoreStack, files: s3.IBucket) {
   const fn = stack.addFunction("skills-library", "skills/library-handler.ts", {
     tableAccess: true, timeout: Duration.seconds(25), environment: stack.filesEnvironment(files),
   });
-  fn.addToRolePolicy(new iam.PolicyStatement({
-    actions: ["s3:GetObject", "s3:PutObject"], resources: [files.arnForObjects("skills/*"), files.arnForObjects("skill-drafts/*")],
-  }));
+  // Approving a share copies a version's objects, which needs Get on the source and Put on the copy, both in skills/.
+  fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:GetObject", "s3:PutObject"], resources: [files.arnForObjects("skills/*")] }));
+  fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:PutObject"], resources: [files.arnForObjects("skill-drafts/*")] }));
   for (const path of ["/skills/library", "/skills/library/{name}", "/skills/library/{name}/file", "/rooms/{roomId}/skills/{name}/diff",
     "/skills/requests", "/skills/requests/{requestId}/diff", "/skills/requests/{requestId}/file"]) stack.route("GET", path, fn);
   for (const path of ["/skills/library/{name}/deprecate", "/rooms/{roomId}/skills/install", "/rooms/{roomId}/skills/{name}/update",

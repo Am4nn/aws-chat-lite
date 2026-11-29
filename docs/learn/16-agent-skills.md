@@ -68,12 +68,14 @@ A catalog of skills every room can install from, curated by app admins.
 - **Import from GitHub**: a link to a folder in a public repo becomes a draft, reviewed and approved like an uploaded zip.
 - **Starter skills**: `skills-starter/` in the repo (pr-review, meeting-notes-to-tasks, csv-summary with a sandbox
   script) is put into the library after every deploy.
-- Every change to a room's skills is a line in its activity log, written in the same transaction as the change.
+- Every change to a room's skills is a line in its activity log. An admin's decision on a request is written in the
+  same transaction as the decision, so a request is never decided without its line.
 
 ### Things worth knowing
-- **Pinning is the anti-auto-update.** A room's install item holds `{ skillId, source: "global", pinned }`, so a new
-  library version never changes what a room's agents read. The room sees "Update available" and chooses. This is how
-  package managers treat lock files, and how Anthropic's Skills API and AgentCore's registry treat versions.
+- **Pinning is the anti-auto-update.** An install is the same room pointer as a room's own skill, with `source: "global"`
+  and the `pinned` version (and that version's description), so a new library version never changes what a room's agents
+  read. The room sees "Update available" and chooses. This is how package managers treat lock files, and how
+  Anthropic's Skills API and AgentCore's registry treat versions.
 - **Immutable versions need a writer lock.** A version's files live under `skills/<skillId>/v<n>/` and are never
   overwritten, but two admins approving at once would both compute the same next number and could overwrite each
   other's files before either transaction commits. A short lease on the catalog row (`SET writing = now + 60 s` if
@@ -102,5 +104,6 @@ A catalog of skills every room can install from, curated by app admins.
   and 5 MB, which fits in one invocation, so it runs inside the API call (like the zip check) rather than as a durable
   workflow that the browser would have to poll. A branch whose name has a slash can't be told apart from its folders in
   the link; use a tag or commit.
-- **Least privilege.** The library Lambda may get and put objects under `skills/*` and `skill-drafts/*` only; the seed
-  may only put under `skills/*`; the pipeline step may invoke only the seed function. Reaching GitHub needs no IAM.
+- **Least privilege.** The library Lambda may get and put objects under `skills/*` and only put under `skill-drafts/*`;
+  the seed may only put under `skills/*`; the pipeline step may invoke only the seed function. Reaching GitHub needs no
+  IAM.

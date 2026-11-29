@@ -22,10 +22,10 @@ describe("skills library", () => {
     expect(fn.props.Environment.Variables.FILES_BUCKET).toBeDefined();
   });
 
-  it("the library Lambda reads and writes skill versions and drafts, and nothing else in the bucket", () => {
+  it("the library Lambda reads and copies skill versions and writes imported drafts, and nothing else in the bucket", () => {
     expect(s3Rights("cl-local-skills-library")).toEqual({
       "/skills/*": ["s3:GetObject", "s3:PutObject"],
-      "/skill-drafts/*": ["s3:GetObject", "s3:PutObject"],
+      "/skill-drafts/*": ["s3:PutObject"],
     });
   });
 
