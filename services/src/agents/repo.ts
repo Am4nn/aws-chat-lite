@@ -7,6 +7,7 @@ import {
 import { Conflict, Forbidden, NotFound, ValidationError } from "../lib/errors.js";
 import { agentKey, agentNameCountKey, roomKey, roomMetaKey, usernameKey } from "../lib/keys.js";
 import { requireMember } from "../rooms/membership.js";
+import { markGrant } from "../skills/grants.js";
 import { roomChanged } from "../live/broadcast.js";
 import { uniqueCandidates } from "../threads/model.js";
 import type { Agent } from "../threads/types.js";
@@ -24,6 +25,12 @@ const taken = (name: string) => new Conflict(`@${name} is taken in this room.`);
 const skillSet = (skills?: string[]) => (skills?.length ? new Set(skills) : undefined);
 const agentChanged = (name: string) => new Conflict(`@${name} just changed; try again.`);
 const someonesUsername = (name: string) => new Conflict(`@${name} is someone's username.`);
+
+/** The refusal for a grant whose skill the room no longer has, when the grants' marks start at item `from`. */
+function grantRefused(e: unknown, from: number, names: string[]): ValidationError | null {
+  const i = names.findIndex((_, n) => failedAt(e, from + n));
+  return i < 0 ? null : new ValidationError(`There's no skill ${names[i]} in this room.`);
+}
 
 /**
  * The built-in is stored only once an admin edits it, and then only the fields they changed. One saved before it had a
@@ -93,8 +100,9 @@ export function agentsRepo() {
   }
 
   /**
-   * One transaction: META counts the agent (only below the cap), the name's guard is claimed (only if free) and the
-   * agent is written. False when the name is taken. Two writes to META at once can cancel each other on DynamoDB, so
+   * One transaction: META counts the agent (only below the cap), the name's guard is claimed (only if free), the
+   * agent is written and each skill it is given is marked as granted (only while the room has it). False when the
+   * name is taken. Two writes to META at once can cancel each other on DynamoDB, so
    * a cancelled attempt is tried again.
    */
   async function claim(roomId: string, agent: Agent): Promise<boolean> {
@@ -110,11 +118,14 @@ export function agentsRepo() {
         { Put: { TableName, Item: { ...nameKey(roomId, agent.name), agentId: agent.agentId }, ConditionExpression: "attribute_not_exists(pk)" } },
         { Put: { TableName, Item: { ...agentKey(roomId, agent.agentId), ...agent, skills: skillSet(agent.skills) } } },
         count(agent.name, 1),
+        ...(agent.skills ?? []).map((name) => markGrant(roomId, name)),
       ]);
       return true;
     } catch (e) {
       if (failedAt(e, 0)) throw new Conflict(`A room has at most ${MAX_AGENTS} agents.`);
       if (failedAt(e, 1)) return false;
+      const refused = grantRefused(e, 4, agent.skills ?? []);
+      if (refused) throw refused;
       if (transactionConflict(e)) throw new Conflict("The room just changed; try again.");
       throw e;
     }
@@ -143,7 +154,7 @@ export function agentsRepo() {
    * `patch` is already validated, and `agent` is the live agent its caller may change. A rename moves the guard in the
    * same transaction: the old guard goes (only while it is still this agent's), the new one is claimed (only if free),
    * and the agent changes only if it still has the name we read, so of two renames at once only one wins. The global
-   * counts move with it.
+   * counts move with it, and each skill newly given is marked as granted, only while the room has it.
    */
   async function change(roomId: string, agent: Agent, patch: Partial<AgentInput>): Promise<Agent> {
     const { agentId } = agent;
@@ -152,6 +163,8 @@ export function agentsRepo() {
     if (renaming && await isUsername(patch.name!)) throw someonesUsername(patch.name!);
     // The built-in's first edit creates its item, and `toAgent` recognises it only by `agentId`.
     const { skills, ...rest } = patch;
+    const granted = (skills ?? []).filter((name) => !agent.skills?.includes(name));
+    const marks = granted.map((name) => markGrant(roomId, name));
     const fields = { ...rest, skills: skillSet(skills), updatedAt: new Date().toISOString(), ...(agent.builtIn && { agentId }) };
     const set = setFields(fields);
     // The built-in can't be deleted, and its item may not exist yet: the update writes it.
@@ -166,7 +179,7 @@ export function agentsRepo() {
     };
     try {
       if (!renaming) {
-        await db.send(new UpdateCommand(write));
+        await (marks.length ? transactWrite([{ Update: write }, ...marks]) : db.send(new UpdateCommand(write)));
       } else {
         await writeUncounting([
           {
@@ -178,11 +191,14 @@ export function agentsRepo() {
           { Put: { TableName, Item: { ...nameKey(roomId, patch.name!), agentId }, ConditionExpression: "attribute_not_exists(pk)" } },
           { Update: write },
           count(patch.name!, 1),
+          ...marks,
           count(agent.name, -1),
         ]);
       }
     } catch (e) {
-      if (failedAt(e, 1)) throw taken(patch.name!);
+      if (renaming && failedAt(e, 1)) throw taken(patch.name!);
+      const refused = grantRefused(e, renaming ? 4 : 1, granted);
+      if (refused) throw refused;
       if (conditionFailed(e) || transactionConflict(e)) throw agentChanged(agent.name);
       throw e;
     }

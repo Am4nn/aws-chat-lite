@@ -64,7 +64,10 @@ function overBound(creator: Creator, asked: Pick<AgentInput, "tools" | "delegate
   return grantRefusal(creator, { tools: asked.tools, delegates: asked.delegates ?? [], skills: asked.skills }, names);
 }
 
-/** Only the room's own skills can be given: one deleted since the creator was granted it is gone. */
+/**
+ * Only the room's own skills can be given: one deleted since the creator was granted it is gone. The write checks
+ * again, for a skill deleted after this read.
+ */
 async function requireSkills(roomId: string, names: string[] = []): Promise<void> {
   if (!names.length) return;
   const skills = await skillsRepo().listRoom(roomId);

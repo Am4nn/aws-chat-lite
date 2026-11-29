@@ -12,10 +12,11 @@ import { requireMember } from "../rooms/membership.js";
 import type { Agent, ToolKind } from "../threads/types.js";
 import { deleteObjects } from "../workspace/storage.js";
 import { parseSkillMd, skillFile, skillObjectKey, SKILL_LIMITS, validateTree, type RoomSkill, type SkillMeta, type SkillVersion } from "./model.js";
+import { markGrant } from "./grants.js";
 import { findBytes, findText, putFiles } from "./storage.js";
 
 /** A room's pointer to a skill: the version it uses, with that version's description so a listing needs no file read. */
-type RoomSkillItem = Pick<RoomSkill, "name" | "skillId" | "source" | "pinned" | "description" | "requires" | "private">;
+type RoomSkillItem = Pick<RoomSkill, "name" | "skillId" | "source" | "pinned" | "description" | "requires" | "private"> & { grantSeq?: number };
 /** Who a new version is by: the member who wrote it, or whoever a reviewed draft came from and who approved it. */
 type Authorship = { createdBy?: string; approvedBy?: string; private?: boolean };
 
@@ -113,9 +114,10 @@ export function skillsRepo() {
 
   async function grant(roomId: string, agent: Agent, name: string) {
     try {
-      await db.send(new UpdateCommand(grantUpdate(roomId, agent, name)));
+      await transactWrite([{ Update: grantUpdate(roomId, agent, name) }, markGrant(roomId, name)]);
     } catch (e) {
-      if (conditionFailed(e)) throw new Conflict(`${full(agent)}.`);
+      if (failedAt(e, 0)) throw new Conflict(`${full(agent)}.`);
+      if (conditionFailed(e)) throw changed(name);
       throw e;
     }
   }
@@ -128,9 +130,10 @@ export function skillsRepo() {
     return { agents, named: named as Agent[] };
   }
 
-  const revoke = (roomId: string, agent: Agent, name: string) => db.send(new UpdateCommand({
+  const revokeUpdate = (roomId: string, agent: Agent, name: string) => ({
     TableName, Key: agentKey(roomId, agent.agentId), UpdateExpression: "DELETE skills :name", ExpressionAttributeValues: { ":name": new Set([name]) },
-  }));
+  });
+  const revoke = (roomId: string, agent: Agent, name: string) => db.send(new UpdateCommand(revokeUpdate(roomId, agent, name)));
 
   /**
    * Puts the room's pointer to a skill, in one transaction with a slot under the room's cap and whatever `also` writes;
@@ -314,19 +317,22 @@ export function skillsRepo() {
     },
 
     /**
-     * Grants go first: they hold the name, and a skill made later under the same name must not inherit them. An
-     * installed skill's files belong to the library, so only the room's own skill is tombstoned and its files deleted.
+     * Its grants go in the same transaction: they hold the name, and a skill made later under the same name must not
+     * inherit them; the grant count it read with them (see `markGrant`) makes sure none landed since. An installed
+     * skill's files belong to the library, so only the room's own skill is tombstoned and its files deleted.
      */
     async remove(user: User, roomId: string, name: string): Promise<void> {
       await requireManager(roomId, user);
       const item = await found(roomId, name);
-      for (const agent of (await agentsRepo().list(roomId)).filter((a) => a.skills?.includes(name))) await revoke(roomId, agent, name);
+      const holders = (await agentsRepo().list(roomId)).filter((a) => a.skills?.includes(name));
       const own = item.source === "room";
       try {
         await transactWrite([
           {
             Delete: {
-              TableName, Key: roomSkillKey(roomId, name), ConditionExpression: "skillId = :id", ExpressionAttributeValues: { ":id": item.skillId },
+              TableName, Key: roomSkillKey(roomId, name),
+              ConditionExpression: `skillId = :id AND ${item.grantSeq === undefined ? "attribute_not_exists(grantSeq)" : "grantSeq = :seq"}`,
+              ExpressionAttributeValues: { ":id": item.skillId, ...(item.grantSeq !== undefined && { ":seq": item.grantSeq }) },
             },
           },
           { Update: { TableName, Key: roomMetaKey(roomId), UpdateExpression: "ADD skillCount :minus", ExpressionAttributeValues: { ":minus": -1 } } },
@@ -335,6 +341,7 @@ export function skillsRepo() {
               TableName, Key: skillMetaKey(item.skillId), UpdateExpression: "SET deleted = :t", ExpressionAttributeValues: { ":t": true },
             },
           }] : [],
+          ...holders.map((a) => ({ Update: revokeUpdate(roomId, a, name) })),
         ]);
       } catch (e) {
         if (conditionFailed(e)) throw changed(name);

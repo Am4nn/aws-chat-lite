@@ -31,15 +31,16 @@ const agent = (agentId: string, skills?: string[]) => ({
 
 type Fake = {
   role?: string; agents?: Record<string, unknown>[]; reserved?: number; cancelAt?: number; source?: string; files?: { path: string }[];
+  grantSeq?: number;
 };
 
 /** Room `r`, where the caller has `role` and `pr-review` (s1) is at v2; a transaction fails at item `cancelAt`. */
-function fakeTable({ role = "admin", agents = [agent("scout")], reserved = 3, cancelAt, source = "room", files = [] }: Fake = {}) {
+function fakeTable({ role = "admin", agents = [agent("scout")], reserved = 3, cancelAt, source = "room", files = [], grantSeq }: Fake = {}) {
   return vi.spyOn(docClient(), "send").mockImplementation((async (c: unknown) => {
     if (c instanceof GetCommand) {
       const { sk } = c.input.Key as { sk: string };
       if (sk.startsWith("MEMBER#")) return { Item: { role } };
-      if (sk === "SKILL#pr-review") return { Item: { ...roomSkill, source } };
+      if (sk === "SKILL#pr-review") return { Item: { ...roomSkill, source, ...(grantSeq !== undefined && { grantSeq }) } };
       if (sk === "VER#000001") return { Item: { skillId: "s1", version: 1, files } };
       if (sk === "META") return { Item: { skillId: "s1", latest: 2 } };
       return {};
@@ -122,22 +123,29 @@ describe("skills repo", () => {
     expect(stored.deletes).toEqual(["skills/s1/v3/SKILL.md"]);
   });
 
-  it("grants and revokes by changing only the agents whose switch moved, capped per agent", async () => {
+  it("grants and revokes by changing only the agents whose switch moved, capped per agent, marking each grant", async () => {
     const send = fakeTable({ agents: [agent("scout"), agent("helper", ["pr-review"]), agent("idle")] });
     await skillsRepo().setAgents(ann, "r", "pr-review", ["scout"]);
-    const updates = sent(send, UpdateCommand).map((u) => [u.input.Key!.sk, u.input.UpdateExpression]);
-    expect(updates).toEqual([["AGENT#helper", "DELETE skills :name"], ["AGENT#scout", "ADD skills :name"]]);
-    expect(sent(send, UpdateCommand)[1]!.input.ConditionExpression).toContain("size(skills) < :max");
+    expect(sent(send, UpdateCommand).map((u) => [u.input.Key!.sk, u.input.UpdateExpression])).toEqual([["AGENT#helper", "DELETE skills :name"]]);
+    const [grant] = sent(send, TransactWriteCommand).map((t) => t.input.TransactItems!);
+    expect(grant!.map((i) => [i.Update!.Key!.sk, i.Update!.UpdateExpression])).toEqual([["AGENT#scout", "ADD skills :name"], ["SKILL#pr-review", "ADD grantSeq :one"]]);
+    expect(grant![0]!.Update!.ConditionExpression).toContain("size(skills) < :max");
+    fakeTable({ agents: [agent("scout")], cancelAt: 0 });
+    await expect(skillsRepo().setAgents(ann, "r", "pr-review", ["scout"])).rejects.toThrow("@scout already has 20 skills, or was just deleted.");
     await expect(skillsRepo().setAgents(ann, "r", "pr-review", ["ghost"])).rejects.toThrow("No such agent in this room.");
   });
 
-  it("a deleted skill loses its grants first, so a later skill of the same name isn't granted by accident", async () => {
-    const send = fakeTable({ agents: [agent("helper", ["pr-review"])] });
+  it("a deleted skill loses its grants in the same transaction, which fails if a grant landed since they were read", async () => {
+    const send = fakeTable({ agents: [agent("helper", ["pr-review"]), agent("idle")], grantSeq: 4 });
     await skillsRepo().remove(ann, "r", "pr-review");
-    const calls = send.mock.calls.map(([c]) => c);
-    const revoke = calls.findIndex((c) => c instanceof UpdateCommand && c.input.UpdateExpression === "DELETE skills :name");
-    expect(revoke).toBeGreaterThan(-1);
-    expect(revoke).toBeLessThan(calls.findIndex((c) => c instanceof TransactWriteCommand));
+    expect(sent(send, UpdateCommand)).toEqual([]);
+    const [items] = sent(send, TransactWriteCommand).map((t) => t.input.TransactItems!);
+    expect(items![0]!.Delete).toMatchObject({
+      ConditionExpression: "skillId = :id AND grantSeq = :seq", ExpressionAttributeValues: { ":id": "s1", ":seq": 4 },
+    });
+    expect(items!.filter((i) => i.Update?.UpdateExpression === "DELETE skills :name").map((i) => i.Update!.Key!.sk)).toEqual(["AGENT#helper"]);
+    fakeTable({ agents: [agent("helper", ["pr-review"])], cancelAt: 0 });
+    await expect(skillsRepo().remove(ann, "r", "pr-review")).rejects.toThrow("pr-review just changed; try again.");
   });
 
   it("reads a version's files for the sandbox, skipping one deleted meanwhile with a log line", async () => {
