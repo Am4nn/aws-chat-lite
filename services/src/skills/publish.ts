@@ -15,8 +15,11 @@ type PublishRequest = {
   requestId: string; roomId: string; skillId: string; name: string; description: string; requires: ToolKind[]; version: number;
   by: string; createdAt: string; files: SkillFile[]; status: "pending" | "approved" | "rejected";
 };
-/** A request as the admins' queue shows it; `globalLatest` is set when approving it adds a version to a library skill. */
-type QueuedRequest = Omit<PublishRequest, "requires" | "status"> & { globalLatest?: number };
+/**
+ * A request as the admins' queue shows it. `globalName` and `globalLatest` name the library skill and version that
+ * approving it adds a version to, when it does.
+ */
+type QueuedRequest = Omit<PublishRequest, "requires" | "status"> & { globalName?: string; globalLatest?: number };
 
 const REASON_MAX = 300;
 /** Decided requests stay a month for reference, then TTL clears them, so the queue's one partition stays small. */
@@ -112,7 +115,7 @@ export function publishRepo() {
       const library = libraryRepo();
       return Promise.all(queue.map(async ({ requires: _requires, status: _status, ...r }) => {
         const shared = await library.sharedFrom(r.skillId);
-        return { ...r, ...(shared && { globalLatest: shared.latest }) };
+        return { ...r, ...(shared && { globalName: shared.name, globalLatest: shared.latest }) };
       }));
     },
 

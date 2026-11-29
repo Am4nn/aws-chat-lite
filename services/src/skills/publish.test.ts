@@ -92,7 +92,7 @@ describe("publish requests", () => {
     const [listed] = await publishRepo().list();
     expect(listed).toEqual({
       requestId: "q1", roomId: "r", skillId: "s1", name: "pr-review", description: "Review a PR.", version: 2, by: "ann",
-      createdAt: request.createdAt, files, globalLatest: 3,
+      createdAt: request.createdAt, files, globalName: "pr-review", globalLatest: 3,
     });
     vi.restoreAllMocks();
     fakeTable({ decided: true });
