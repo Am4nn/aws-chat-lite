@@ -4,7 +4,7 @@ export type PanelTabId = "step" | "context" | "agents" | "room" | "people" | "se
 
 /**
  * The room panel's tabs, each an icon named on hover and to screen readers. Related panels share a tab as sections:
- * Agents holds agents, schedules and memory; Room holds files, connections, settings and activity; People holds
+ * Agents holds agents, skills, schedules and memory; Room holds files, connections, settings and activity; People holds
  * members and the invite link.
  */
 export const PANEL_TABS: Record<PanelTabId, { label: string; icon: LucideIcon }> = {

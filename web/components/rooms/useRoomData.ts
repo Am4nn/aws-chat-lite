@@ -7,14 +7,15 @@ import { useToast } from "@/components/overlays/Toast";
  * once while it fetches again. It lives as long as the page: signing in is a full page load, so one person's cache is
  * never shown to the next.
  */
-const cache = new Map<string, unknown>();
+const cache = new Map<string | null, unknown>();
 
 /**
  * A room panel's data, the server's answer being the truth: loaded on mount, and again on `reload()` or when `key`
  * changes. A failed load toasts its reason. With nothing to show yet it also sets `failed`, so the panel offers a
- * retry instead of loading for good; with an earlier answer on screen, that answer stays.
+ * retry instead of loading for good; with an earlier answer on screen, that answer stays. With no `path` it fetches
+ * nothing, for data only some viewers need.
  */
-export function useRoomData<T>(path: string, key?: unknown) {
+export function useRoomData<T>(path: string | null, key?: unknown) {
   const toast = useToast();
   const [data, setData] = useState<T | null>(() => (cache.get(path) as T | undefined) ?? null);
   const [failed, setFailed] = useState(false);
@@ -32,6 +33,7 @@ export function useRoomData<T>(path: string, key?: unknown) {
   }, [path, data]);
 
   useEffect(() => {
+    if (path === null) return;
     let current = true;
     bff<T>(path).then(
       (d) => {

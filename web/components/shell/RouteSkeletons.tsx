@@ -134,10 +134,30 @@ export function AppsSkeleton() {
   );
 }
 
+/** The skills pages' wide column: a title, then rows shaped like a skill's name and one line. */
+export function SkillsSkeleton() {
+  return (
+    <Loading label="skills">
+      <div className="mx-auto w-full max-w-[880px] px-4 pt-8 sm:px-7">
+        <Bar className="h-7 w-32" />
+        <div className="mt-6 flex flex-col gap-4">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex flex-col gap-1.5">
+              <Bar className="h-3.5 w-36" />
+              <Bar className="h-3 w-2/3" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </Loading>
+  );
+}
+
 export const ROUTE_SKELETONS: Record<SkeletonKind, () => ReactNode> = {
   chat: ChatSkeleton,
   thread: ThreadSkeleton,
   map: MapSkeleton,
   "new-thread": NewThreadSkeleton,
   apps: AppsSkeleton,
+  skills: SkillsSkeleton,
 };
