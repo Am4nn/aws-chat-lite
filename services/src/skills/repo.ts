@@ -11,16 +11,22 @@ import { can } from "../rooms/access.js";
 import { requireMember } from "../rooms/membership.js";
 import type { Agent, ToolKind } from "../threads/types.js";
 import { deleteObjects } from "../workspace/storage.js";
-import { parseSkillMd, skillFile, SKILL_LIMITS, validateTree, type RoomSkill, type SkillMeta, type SkillVersion } from "./model.js";
-import { findText, putFiles, versionObjectKey } from "./storage.js";
+import { parseSkillMd, skillFile, skillObjectKey, SKILL_LIMITS, validateTree, type RoomSkill, type SkillMeta, type SkillVersion } from "./model.js";
+import { findText, putFiles } from "./storage.js";
 
 /** A room's pointer to a skill: the version it uses, with that version's description so a listing needs no file read. */
-type RoomSkillItem = { name: string; skillId: string; source: RoomSkill["source"]; pinned: number; description: string; requires: ToolKind[] };
+type RoomSkillItem = Pick<RoomSkill, "name" | "skillId" | "source" | "pinned" | "description" | "requires" | "private">;
 /** Who a new version is by: the member who wrote it, or whoever a reviewed draft came from and who approved it. */
 type Authorship = { createdBy?: string; approvedBy?: string; private?: boolean };
 
 /** These are path segments of the room's skill routes, so a skill by one of these names couldn't be addressed. */
 const RESERVED = new Set(["drafts", "uploads", "imports", "install"]);
+
+/** Moves a room's pointer to a version, with that version's description and privacy. `private` is a reserved word. */
+const pin = {
+  UpdateExpression: "SET pinned = :v, description = :description, requires = :requires, #private = :private",
+  ExpressionAttributeNames: { "#private": "private" },
+};
 
 const taken = (name: string) => new Conflict(`${name} is already a skill in this room.`);
 const changed = (name: string) => new Conflict(`${name} just changed; try again.`);
@@ -67,7 +73,7 @@ export function skillsRepo() {
   const view = (item: RoomSkillItem, latest: number, agents: Agent[]): RoomSkill => ({
     name: item.name, skillId: item.skillId, source: item.source, pinned: item.pinned, latest,
     description: item.description, requires: item.requires,
-    agents: agents.filter((a) => a.skills?.includes(item.name)).map((a) => a.agentId),
+    agents: agents.filter((a) => a.skills?.includes(item.name)).map((a) => a.agentId), ...(item.private && { private: true }),
   });
 
   async function listRoom(roomId: string): Promise<RoomSkill[]> {
@@ -143,8 +149,8 @@ export function skillsRepo() {
       const first: SkillVersion = {
         skillId, version: 1, files: manifest, createdBy, createdAt, approvedBy: by.approvedBy, ...(by.private && { private: true }),
       };
-      const item: RoomSkillItem = { name, skillId, source: "room", pinned: 1, description, requires };
-      const keyOf = (path: string) => versionObjectKey(skillId, 1, path);
+      const item: RoomSkillItem = { name, skillId, source: "room", pinned: 1, description, requires, private: !!by.private };
+      const keyOf = (path: string) => skillObjectKey(skillId, 1, path);
       await putFiles(keyOf, text, manifest);
       try {
         await transactWrite([
@@ -190,8 +196,8 @@ export function skillsRepo() {
         skillId: item.skillId, version: n, files: manifest, createdBy: by.createdBy ?? user.username, createdAt: new Date().toISOString(),
         approvedBy: by.approvedBy, ...(by.private && { private: true }),
       };
-      const values = { ":v": n, ":description": skill.description, ":requires": skill.requires };
-      const keyOf = (path: string) => versionObjectKey(item.skillId, n, path);
+      const values = { ":v": n, ":description": skill.description, ":requires": skill.requires, ":private": !!by.private };
+      const keyOf = (path: string) => skillObjectKey(item.skillId, n, path);
       await putFiles(keyOf, text, manifest);
       try {
         await transactWrite([
@@ -199,12 +205,12 @@ export function skillsRepo() {
           {
             Update: {
               TableName, Key: skillMetaKey(item.skillId), UpdateExpression: "SET latest = :v, description = :description, requires = :requires",
-              ConditionExpression: "latest < :v", ExpressionAttributeValues: values,
+              ConditionExpression: "latest < :v", ExpressionAttributeValues: { ":v": n, ":description": skill.description, ":requires": skill.requires },
             },
           },
           {
             Update: {
-              TableName, Key: roomSkillKey(roomId, name), UpdateExpression: "SET pinned = :v, description = :description, requires = :requires",
+              TableName, Key: roomSkillKey(roomId, name), ...pin,
               ConditionExpression: "skillId = :id", ExpressionAttributeValues: { ...values, ":id": item.skillId },
             },
           },
@@ -218,7 +224,7 @@ export function skillsRepo() {
       return saved;
     },
 
-    readFile: (skillId: string, n: number, path: string) => findText(versionObjectKey(skillId, n, path)),
+    readFile: (skillId: string, n: number, path: string) => findText(skillObjectKey(skillId, n, path)),
 
     versionFiles: async (skillId: string, n: number) => (await version(skillId, n))?.files ?? [],
 
@@ -268,7 +274,7 @@ export function skillsRepo() {
         throw e;
       }
       if (own) {
-        const keys = (await versions(item.skillId)).flatMap((v) => v.files.map((f) => versionObjectKey(item.skillId, v.version, f.path)));
+        const keys = (await versions(item.skillId)).flatMap((v) => v.files.map((f) => skillObjectKey(item.skillId, v.version, f.path)));
         await discard(keys);
       }
       await note(roomId, user, `deleted skill ${name}`);
@@ -278,13 +284,14 @@ export function skillsRepo() {
       await requireManager(roomId, user);
       const item = await found(roomId, name);
       if (item.source !== "room") throw new ValidationError("An installed skill changes version by updating it from the library.");
-      const text = await version(item.skillId, n) && await findText(versionObjectKey(item.skillId, n, "SKILL.md"));
+      const target = await version(item.skillId, n);
+      const text = target && await findText(skillObjectKey(item.skillId, n, "SKILL.md"));
       if (!text) throw new NotFound("No such version.");
       const { description, requires } = parseSkillMd(text);
       try {
         await db.send(new UpdateCommand({
-          TableName, Key: roomSkillKey(roomId, name), UpdateExpression: "SET pinned = :v, description = :description, requires = :requires",
-          ConditionExpression: "skillId = :id", ExpressionAttributeValues: { ":v": n, ":description": description, ":requires": requires, ":id": item.skillId },
+          TableName, Key: roomSkillKey(roomId, name), ...pin, ConditionExpression: "skillId = :id",
+          ExpressionAttributeValues: { ":v": n, ":description": description, ":requires": requires, ":private": !!target.private, ":id": item.skillId },
         }));
       } catch (e) {
         if (conditionFailed(e)) throw changed(name);

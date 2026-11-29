@@ -101,6 +101,14 @@ describe("skills repo", () => {
     expect(items![2]!.Update).toMatchObject({ Key: { pk: "ROOM#r", sk: "SKILL#pr-review" }, ExpressionAttributeValues: expect.objectContaining({ ":v": 3 }) });
   });
 
+  it("marks the room's skill private while its pinned version was drafted from private content", async () => {
+    const send = fakeTable();
+    await skillsRepo().saveVersion(ann, "r", "pr-review", { "SKILL.md": SKILL }, { private: true });
+    const [items] = sent(send, TransactWriteCommand).map((t) => t.input.TransactItems!);
+    expect(items![0]!.Put!.Item).toMatchObject({ private: true });
+    expect(items![2]!.Update).toMatchObject({ ExpressionAttributeNames: { "#private": "private" }, ExpressionAttributeValues: expect.objectContaining({ ":private": true }) });
+  });
+
   it("keeps a skill's name, and refuses a save that lost the race for the newest version", async () => {
     fakeTable();
     await expect(skillsRepo().saveVersion(ann, "r", "pr-review", { "SKILL.md": SKILL.replace("pr-review", "other") }))

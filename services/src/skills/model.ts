@@ -18,10 +18,15 @@ export type SkillVersion = {
 export type RoomSkill = {
   name: string; skillId: string; source: "room" | "global"; pinned: number; latest: number;
   description: string; requires: ToolKind[]; agents: string[];
+  /** The pinned version was drafted from a thread holding private content. */
+  private?: boolean;
 };
 export const SKILL_LIMITS = {
   files: 100, totalBytes: 5_000_000, fileBytes: 1_000_000, nameMax: 64, descriptionMax: 300, perRoom: 50, perAgent: 20,
 } as const;
+
+/** A version's files are written once under their own prefix and never overwritten, so a version can't change. */
+export const skillObjectKey = (skillId: string, version: number, path: string) => `skills/${skillId}/v${version}/${path}`;
 
 /** The same slug rule as the open Agent Skills format, so public skills import unchanged. */
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;

@@ -6,8 +6,6 @@ import { SKILL_LIMITS, type SkillFile } from "./model.js";
 
 const UPLOAD_EXPIRY_SEC = 5 * 60;
 
-/** A version's files are written once under their own prefix and never overwritten, so a version can't change. */
-export const versionObjectKey = (skillId: string, version: number, path: string) => `skills/${skillId}/v${version}/${path}`;
 export const draftObjectKey = (draftId: string, path: string) => `skill-drafts/${draftId}/${path}`;
 /** The room and uploader in the key are what let a check refuse anyone else's upload. */
 export const zipKey = (roomId: string, userId: string, uploadId: string) => `staging/skills/${roomId}/${userId}/${uploadId}.zip`;

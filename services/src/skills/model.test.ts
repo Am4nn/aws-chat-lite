@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { parseSkillMd, renameSkillMd, skillFile, validateTree } from "./model.js";
+import { parseSkillMd, renameSkillMd, skillFile, skillObjectKey, validateTree } from "./model.js";
 
 const md = (frontmatter: string, body = "Do the thing.") => `---\n${frontmatter}\n---\n${body}`;
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -68,4 +68,8 @@ describe("skillFile", () => {
     expect(skillFile("SKILL.md", "x").type).toBe("text/markdown");
     expect(skillFile("LICENSE", "x").type).toBe("text/plain");
   });
+});
+
+describe("skillObjectKey", () => {
+  it("keeps each version under a prefix of its own", () => expect(skillObjectKey("s1", 3, "docs/a.md")).toBe("skills/s1/v3/docs/a.md"));
 });

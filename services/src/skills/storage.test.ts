@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { findText, presignZipUpload, versionObjectKey } from "./storage.js";
+import { findText, presignZipUpload } from "./storage.js";
 
 const answer = vi.hoisted(() => ({ next: undefined as unknown }));
 vi.mock("../lib/s3.js", async (real) => ({
@@ -17,10 +17,6 @@ Object.assign(process.env, {
 });
 
 describe("skill storage", () => {
-  it("keeps each version under a prefix of its own", () => {
-    expect(versionObjectKey("s1", 3, "docs/a.md")).toBe("skills/s1/v3/docs/a.md");
-  });
-
   it("signs a zip upload into staging under the room and uploader, which S3 holds to 5 MB", async () => {
     const form = await presignZipUpload("r", "u", "up1");
     expect(form).toMatchObject({ uploadId: "up1", fields: { key: "staging/skills/r/u/up1.zip" } });
