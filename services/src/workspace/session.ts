@@ -8,6 +8,8 @@ import { roomMetaKey } from "../lib/keys.js";
 import { broadcastToRoom } from "../live/broadcast.js";
 import type { Run } from "../runs/repo.js";
 import { sandbox } from "../sandbox/index.js";
+import { skillObjectKey } from "../skills/model.js";
+import { skillsRepo } from "../skills/repo.js";
 import { LANGUAGES, MAX_TIMEOUT_SEC, SandboxGone, type ExecResult, type Language, type Sandbox, type WorkspaceFile } from "../sandbox/sandbox.js";
 import { LIST_CODE, parseListing, removeCode, type Listing } from "../sandbox/scripts.js";
 import { MAX_ROOM_FILE_BYTES } from "./limits.js";
@@ -41,9 +43,11 @@ export interface SandboxDeps {
   files: Pick<WorkspaceRepo, "list" | "usage" | "commit" | "remove">;
   storage: { getBytes: typeof getBytes; putBytes: typeof putBytes; deleteObjects: typeof deleteObjects };
   notify: (roomId: string, event: FilesUpdated) => Promise<unknown>;
+  /** A skill version's files, with their bytes. */
+  skills: (skillId: string, version: number) => Promise<WorkspaceFile[]>;
 }
 
-type RunRef = Pick<Run, "runId" | "roomId" | "threadId" | "number" | "deadAt">;
+type RunRef = Pick<Run, "runId" | "roomId" | "threadId" | "number" | "deadAt" | "skillVersions">;
 type SandboxCall = { language: Language; code: string; timeoutSec: number };
 
 const BAD_INPUT = "sandbox_run needs language (shell, python or javascript) and code.";
@@ -118,8 +122,15 @@ export function sessionStore() {
   };
 }
 
+/** One skill at a time is read into memory, and a skill is 5 MB at most. */
+async function skillFiles(skillId: string, version: number): Promise<WorkspaceFile[]> {
+  const files = await skillsRepo().versionFiles(skillId, version);
+  return Promise.all(files.map(async (f) => ({ path: f.path, bytes: await getBytes(skillObjectKey(skillId, version, f.path)) })));
+}
+
 const defaultDeps = (): SandboxDeps => ({
   sandbox, sessions: sessionStore(), files: workspaceRepo(), storage: { getBytes, putBytes, deleteObjects }, notify: broadcastToRoom,
+  skills: skillFiles,
 });
 
 function parseCall(input: unknown): SandboxCall | null {
@@ -133,7 +144,8 @@ function parseCall(input: unknown): SandboxCall | null {
 /**
  * The run's session, opened on its first use. The conditional put is what keeps a run to one session: an attempt that
  * loses it stops the session it just started and uses the stored one. A session ends by itself once its run is surely
- * over, so one whose close never comes (a run closed as dead from another function) doesn't outlive it.
+ * over, so one whose close never comes (a run closed as dead from another function) doesn't outlive it. The run's
+ * skills are copied in before the session is stored, so a stored session always has them.
  */
 async function openSession(run: RunRef, box: Sandbox, deps: SandboxDeps): Promise<Session> {
   const stored = await deps.sessions.get(run.runId);
@@ -141,6 +153,12 @@ async function openSession(run: RunRef, box: Sandbox, deps: SandboxDeps): Promis
   const wanted = await deps.sessions.internet(run.roomId);
   const lifetimeSec = Math.max(60, Math.floor((Date.parse(run.deadAt) - Date.now()) / 1000));
   const { handle, internet } = await box.start({ runId: run.runId, internet: wanted, lifetimeSec });
+  try {
+    await copySkills(run, box, handle, deps);
+  } catch (e) {
+    await bestEffort("stopping a sandbox whose skills couldn't be copied", () => box.stop(handle));
+    throw e;
+  }
   const opened: Session = { handle, internet, offlineHere: wanted && !internet, startedAt: new Date().toISOString(), synced: {} };
   if (await deps.sessions.create(run.runId, opened)) return opened;
   await box.stop(handle);
@@ -168,6 +186,18 @@ async function copyIn(box: Sandbox, handle: string, files: WorkspaceFile[]): Pro
   const failed = new Set<string>();
   for (const f of files) for (const path of await copyIn(box, handle, [f])) failed.add(path);
   return failed;
+}
+
+/**
+ * The run's skills, at the versions it fixed when it started, each in `.skills/<name>/`. The folder is never synced, so
+ * these copies never become room files. A file that can't be written is only logged: the skill's SKILL.md, which the
+ * agent reads with skill_read, says what the rest is for.
+ */
+async function copySkills(run: RunRef, box: Sandbox, handle: string, deps: SandboxDeps) {
+  for (const [name, { skillId, version }] of Object.entries(run.skillVersions ?? {})) {
+    const files = (await deps.skills(skillId, version)).map((f) => ({ path: `.skills/${name}/${f.path}`, bytes: f.bytes }));
+    for (const path of await copyIn(box, handle, files)) console.error("copying a skill file into the sandbox failed", path);
+  }
 }
 
 /**

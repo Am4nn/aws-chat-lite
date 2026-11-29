@@ -7,6 +7,7 @@ import { LANGUAGES, MAX_TIMEOUT_SEC } from "../sandbox/sandbox.js";
 import type { Agent, ApprovalMode, ToolKind } from "../threads/types.js";
 import { findTool, roomTools, type RoomMcp } from "../tools/index.js";
 import type { Tool } from "../tools/types.js";
+import { SKILL_READ, skillReadDetail } from "./skills.js";
 
 const FAKE_LOOKUP = "fake.lookup";
 
@@ -161,6 +162,7 @@ export function toolDetail(call: ToolCall, room: RoomMcp): string {
   if (call.name === FAKE_LOOKUP) return `Looking up "${call.input.query}"`;
   if (call.name === SANDBOX_TOOL.name) return `Running ${call.input.language}: ${firstLine(call.input.code).slice(0, 60)}`;
   if (call.name === IMAGE_TOOL.name) return `Drawing "${String(call.input.prompt ?? "").slice(0, 60)}"`;
+  if (call.name === SKILL_READ) return skillReadDetail(call.input);
   return findTool(call.name, room)?.detail(call.input) ?? call.name;
 }
 

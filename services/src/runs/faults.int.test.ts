@@ -99,7 +99,7 @@ async function runningThread(text: string, startedAt = new Date().toISOString())
     ExpressionAttributeNames: { "#status": "status" },
     ExpressionAttributeValues: { ":r": run.runId, ":running": "running", ":at": startedAt, ":dead": run.deadAt },
   }));
-  return { owner, roomId, thread: t, run: { ...run, agent: BUILT_IN, others: [] } };
+  return { owner, roomId, thread: t, run: { ...run, agent: BUILT_IN, others: [], skills: [] } };
 }
 
 /** Takes the thread chat's next `n` seqs without writing their messages, as sends still in flight would. */

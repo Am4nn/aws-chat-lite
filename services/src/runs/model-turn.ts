@@ -10,6 +10,7 @@ import { answerOf, askedAgents, buildContext, channelBackground, inLane, threadM
 import { stoppedBy } from "./model.js";
 import { systemPrompt } from "./prompt.js";
 import { runsRepo, type Run } from "./repo.js";
+import { skillReadSpec, usableSkills } from "./skills.js";
 import { delegateSpec, toolsFor } from "./tools.js";
 import {
   callModel, costOf, laneName, laneOf, limitsReached, models, recordCall, roomConnections, watchStop,
@@ -94,16 +95,19 @@ export async function modelTurn(run: RoutedRun, turn: number): Promise<Turn> {
   if (events.some((e) => inLane(lane)(e) && (e.type === "text" || e.type === "model.turn") && e.turn === turn)) {
     events.push(await writer.append({ type: "text.reset", turn }));
   }
+  // Memory is read every turn, so what this run or another one saved since is there for the next call. Private entries
+  // go only into threads that are already private: a clean thread holding one could pass it on, through a public save,
+  // a helper or its own answer, to a model that may not see it. A skill drafted in a private thread is kept the same way.
+  const privateOk = modelInfo(run.model).privateOk && isPrivate(taint);
   const delegate = delegateSpec(run.others);
+  const reader = skillReadSpec(usableSkills(run.skills, privateOk));
   const tools = [
     ...toolsFor(run.model, models().servedBy(run.model), { ...room, github: room.github !== null }, run.agent.tools),
     ...(delegate ? [delegate] : []),
+    ...(reader ? [reader] : []),
   ];
-  // Memory is read every turn, so what this run or another one saved since is there for the next call. Private entries
-  // go only into threads that are already private: a clean thread holding one could pass it on, through a public save,
-  // a helper or its own answer, to a model that may not see it.
   const system = systemPrompt({
-    agent: run.agent, others: run.others, memory, privateOk: modelInfo(run.model).privateOk && isPrivate(taint),
+    agent: run.agent, others: run.others, memory, privateOk, skills: run.skills,
     helperOf: run.helper?.parent, asked: askedAgents([...prior, ...steers], events, run.others),
   });
   const opening = run.helper
