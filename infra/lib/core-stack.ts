@@ -26,6 +26,7 @@ import { addSandbox } from "./sandbox.js";
 import { addMedia } from "./media.js";
 import { addSchedules } from "./schedules.js";
 import { addSkills } from "./skills.js";
+import { addSkillsLibrary } from "./skills-library.js";
 import { addAgents } from "./agents.js";
 import { addOps } from "./ops.js";
 import { addWeb, WEB_BUILD, type WebBuild } from "./web.js";
@@ -115,6 +116,7 @@ export class CoreStack extends Stack {
     addSandbox(this, this.runs.runFn);
     addFiles(this, files);
     addSkills(this, files);
+    addSkillsLibrary(this, files);
     this.push = addMedia(this, files);
     // Whatever posts a message (a mention), ends a run or asks for an approval queues a push.
     this.allowPush(this.live.liveFn);

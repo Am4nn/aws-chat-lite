@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
 import { PutSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +19,14 @@ const repoEnvPath = `${repoRoot}.env`;
 async function putSecret(name: string, value: string, keyNames: readonly string[], what: string) {
   await new SecretsManagerClient({}).send(new PutSecretValueCommand({ SecretId: name, SecretString: value }));
   console.log(`${what} keys stored in Floci: ${keyNames.join(", ")}`);
+}
+
+/** The deploy's last step, as in the pipeline: the seed puts the repo's starter skills into the global library. */
+async function seedStarterSkills(functionName: string) {
+  const res = await new LambdaClient({}).send(new InvokeCommand({ FunctionName: functionName }));
+  const reply = Buffer.from(res.Payload ?? []).toString();
+  if (res.FunctionError) throw new Error(`Seeding the starter skills failed: ${reply}`);
+  console.log(`starter skills: ${(JSON.parse(reply) as string[]).join("; ")}`);
 }
 
 /**
@@ -57,6 +66,7 @@ async function main() {
     await putSecret("cl-local-push-public-key", pushPublicKeySecret(envText), ["VAPID_PUBLIC_KEY"], "push public");
   } else console.log("push keys not in .env: notifications are off locally");
   const out = readOutputs("cl-local-core");
+  await seedStarterSkills(out.SkillsSeedFnName!);
   const api = `http://${flociHost(out.ApiUrl)}`;
   writeFileSync(webEnvPath, devEnvFile({ apiUrl: api, userPoolClientId: out.UserPoolClientId, mcpBaseUrl: String(out.McpBaseUrl) }));
   console.log(`\nAPI: ${api}  (try: curl ${api}/health)\nWrote web/.env.development.local. Next: npm run dev (the web app and the run stream)\n`);

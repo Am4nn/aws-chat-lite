@@ -34,7 +34,8 @@ describe("auth", () => {
     });
   });
 
-  it("has the creators group", () => {
+  it("has the creators group, and the admins group who curate the skill library", () => {
     template("local").hasResourceProperties("AWS::Cognito::UserPoolGroup", { GroupName: "creators" });
+    template("local").hasResourceProperties("AWS::Cognito::UserPoolGroup", { GroupName: "admins" });
   });
 });

@@ -41,3 +41,14 @@ export const roomSkillKey = (roomId: string, name: string) => ({ pk: roomKey(roo
 export const skillDraftKey = (draftId: string) => ({ pk: `SKILLDRAFT#${draftId}`, sk: "META" });
 
 export const agentKey = (roomId: string, agentId: string) => ({ pk: roomKey(roomId), sk: `AGENT#${agentId}` });
+
+/** The global library's name index, which keeps global names unique. */
+export const globalSkillNameKey = (name: string) => ({ pk: `GLOBALSKILL#${name}`, sk: "META" });
+
+/** The global library's catalog: one small partition, so browsing it is one Query. */
+export const GLOBAL_SKILLS = "GLOBALSKILLS";
+export const catalogKey = (name: string) => ({ pk: GLOBAL_SKILLS, sk: `SKILL#${name}` });
+
+/** The admins' queue of requests to share a room skill to the library, oldest first. */
+export const PUBLISH_REQUESTS = "PUBLISHREQ";
+export const publishRequestKey = (createdAt: string, requestId: string) => ({ pk: PUBLISH_REQUESTS, sk: `${createdAt}#${requestId}` });

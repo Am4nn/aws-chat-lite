@@ -5,6 +5,8 @@ import { draftsRepo } from "./drafts.js";
 
 const s3 = vi.hoisted(() => ({ objects: {} as Record<string, string>, puts: [] as string[], reads: [] as string[] }));
 const skills = vi.hoisted(() => ({ create: vi.fn(async (_u: unknown, _r: string, files: Record<string, string>) => ({ name: Object.keys(files)[0] })) }));
+const room = vi.hoisted(() => ({ requireManager: vi.fn(async () => {}), audit: vi.fn(async (..._args: unknown[]) => ({})) }));
+const github = vi.hoisted(() => ({ fetchFolder: vi.fn(async (..._args: unknown[]) => [{ path: "SKILL.md", bytes: new Uint8Array() }]) }));
 vi.mock("./storage.js", async (real) => ({
   ...await real<typeof import("./storage.js")>(),
   findBytes: async (key: string) => (s3.reads.push(key), key in s3.objects ? new TextEncoder().encode(s3.objects[key]) : null),
@@ -18,8 +20,9 @@ vi.mock("./zip.js", () => ({
   unzipSkill: (bytes: Uint8Array) => Object.entries(JSON.parse(Buffer.from(bytes).toString()) as Record<string, string>)
     .map(([path, text]) => ({ path, bytes: new TextEncoder().encode(text) })),
 }));
-vi.mock("./repo.js", () => ({ requireManager: async () => {}, skillsRepo: () => ({ createRoomSkill: skills.create }) }));
-vi.mock("../audit/repo.js", () => ({ auditRepo: () => ({ record: async () => ({}) }) }));
+vi.mock("./repo.js", () => ({ requireManager: room.requireManager, skillsRepo: () => ({ createRoomSkill: skills.create }) }));
+vi.mock("../audit/repo.js", () => ({ auditRepo: () => ({ record: room.audit }) }));
+vi.mock("./github-import.js", () => github);
 
 Object.assign(process.env, { TABLE_NAME: "t", AWS_REGION: "us-east-1" });
 
@@ -59,6 +62,29 @@ describe("skill drafts", () => {
     const put = send.mock.calls.map(([c]) => c).find((c) => c instanceof PutCommand) as PutCommand;
     expect(put.input.Item).toMatchObject({ pk: `SKILLDRAFT#${draft.draftId}`, roomId: "r", by: "ann", source: "zip" });
     expect(put.input.Item!.ttl).toBeGreaterThan(Date.now() / 1000 + 29 * day);
+  });
+
+  it("imports a GitHub folder as a draft, fetching nothing for someone who may not manage the room's skills", async () => {
+    github.fetchFolder.mockResolvedValueOnce([{ path: "SKILL.md", bytes: new TextEncoder().encode(SKILL) }]);
+    const send = fakeTable();
+    const draft = await draftsRepo().fromGitHub(ann, "r", "https://github.com/acme/skills/tree/main/pr-review");
+    expect(draft).toMatchObject({ name: "pr-review", files: [{ path: "SKILL.md" }] });
+    expect(github.fetchFolder).toHaveBeenCalledWith("https://github.com/acme/skills/tree/main/pr-review");
+    const put = send.mock.calls.map(([c]) => c).find((c) => c instanceof PutCommand) as PutCommand;
+    expect(put.input.Item).toMatchObject({ roomId: "r", by: "ann", source: "github" });
+
+    github.fetchFolder.mockClear();
+    room.requireManager.mockRejectedValueOnce(new Error("Only the room's owner and admins can change its skills."));
+    await expect(draftsRepo().fromGitHub(ann, "r", "https://github.com/acme/skills/tree/main/pr-review")).rejects.toThrow("Only the room's owner");
+    expect(github.fetchFolder).not.toHaveBeenCalled();
+  });
+
+  it("logs where an approved draft came from", async () => {
+    s3.objects["skill-drafts/d1/SKILL.md"] = SKILL;
+    s3.objects["skill-drafts/d1/a.md"] = "a";
+    fakeTable(liveDraft({ source: "github" }));
+    await draftsRepo().approve(ann, "r", "d1");
+    expect(room.audit).toHaveBeenLastCalledWith("r", expect.objectContaining({ detail: "approved the SKILL.md draft from GitHub" }));
   });
 
   it("refuses an upload id that isn't one, an upload that isn't there, and a folder that breaks the rules", async () => {

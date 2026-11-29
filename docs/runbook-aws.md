@@ -185,7 +185,7 @@ Nothing else needs filling:
 ## 6. Alarm email
 After the first deploy, AWS mails a confirmation link to the alert address. Click it. Nothing arrives until you do.
 
-Each alarm mails on its way into `ALARM` and again back to `OK`. A new alarm also mails `OK` once, a few minutes after the deploy that creates it, as it leaves its starting state. So after a deploy that adds functions, expect one `OK` mail per new alarm (up to all 24 if you confirm within minutes of the first deploy). They need nothing.
+Each alarm mails on its way into `ALARM` and again back to `OK`. A new alarm also mails `OK` once, a few minutes after the deploy that creates it, as it leaves its starting state. So after a deploy that adds functions, expect one `OK` mail per new alarm (up to all 26 if you confirm within minutes of the first deploy). They need nothing.
 
 **Check:**
 - `aws sns list-subscriptions-by-topic --topic-arn $out.OpsTopicArn --query "Subscriptions[].SubscriptionArn" --output text --profile ig --region ap-southeast-2` prints an ARN, not `PendingConfirmation`;
@@ -284,16 +284,16 @@ fields @timestamp, @log, @message
 Open `$out.OpsDashboardUrl`.
 
 **Check:**
-- every alarm is OK (24 of them: one errors alarm for each of the 21 functions, `cl-aws-api-5xx`, `cl-aws-ws-execution-errors` and `cl-aws-lambda-throttles`);
+- every alarm is OK (26 of them: one errors alarm for each of the 23 functions, `cl-aws-api-5xx`, `cl-aws-ws-execution-errors` and `cl-aws-lambda-throttles`);
 - every function has a line on the "Lambda errors" graph. Per function the dashboard shows only errors, so it stays free; a function's duration and throttles are on its own Monitor tab in the Lambda console.
 
 **The expected idle floor per month,** with nobody using the site:
 - Secrets Manager: $0.40 per secret, 5 of them ($2);
-- CloudWatch alarms: $0.10 per alarm, 24 of them, less the account's free 10, which instagram-lite's alarms share ($1.40 to $2.40);
-- the `cl-aws-ops` dashboard: it charts 38 metrics, under the 50 a free dashboard allows, so it is free while the account has no more than 3 dashboards; a fourth costs $3;
+- CloudWatch alarms: $0.10 per alarm, 26 of them, less the account's free 10, which instagram-lite's alarms share ($1.60 to $2.60);
+- the `cl-aws-ops` dashboard: it charts 40 metrics, under the 50 a free dashboard allows, so it is free while the account has no more than 3 dashboards; a fourth costs $3;
 - logs, the table and its point-in-time recovery, CloudFront and S3: cents.
 
-So expect about $3.40 to $4.40 a month before anyone signs in ($6.40 to $7.40 if the dashboard isn't one of the free three). Lambda, API Gateway, DynamoDB requests and the models cost only when used.
+So expect about $3.60 to $4.60 a month before anyone signs in ($6.60 to $7.60 if the dashboard isn't one of the free three). Lambda, API Gateway, DynamoDB requests and the models cost only when used.
 
 The next day, check Billing.
 

@@ -21,6 +21,8 @@
         "src/runs/loop.ts",
         "src/runs/stream-handler.ts",
         "src/schedules/fire.ts",
+        "src/skills/library-handler.ts",
+        "src/skills/seed.ts",
         "src/**/*.live.test.ts",
         "src/**/*.load.test.ts"
       ],

@@ -7,14 +7,16 @@ import { NotFound, ValidationError } from "../lib/errors.js";
 import { skillDraftKey } from "../lib/keys.js";
 import { parseSkillMd, renameSkillMd, skillFile, validateTree, type RoomSkill, type SkillFile } from "./model.js";
 import { requireManager, skillsRepo } from "./repo.js";
+import { fetchFolder } from "./github-import.js";
 import { draftObjectKey, findBytes, findText, presignZipUpload, putFiles, zipKey } from "./storage.js";
 import { unzipSkill } from "./zip.js";
 
 /** As long as the bucket keeps a draft's files. */
 const DRAFT_DAYS = 30;
 const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const FROM = { zip: "a .zip", github: "GitHub" } as const;
 
-type Draft = { roomId: string; name: string; description: string; files: SkillFile[]; by: string; source: "zip"; ttl: number };
+type Draft = { roomId: string; name: string; description: string; files: SkillFile[]; by: string; source: keyof typeof FROM; ttl: number };
 
 const gone = () => new NotFound("That draft is gone; upload the skill again.");
 const note = (roomId: string, user: User, detail: string) =>
@@ -37,6 +39,17 @@ export function draftsRepo() {
     return draft;
   }
 
+  async function store(user: User, roomId: string, folder: { path: string; bytes: Uint8Array }[], source: Draft["source"]) {
+    const text = validateTree(folder);
+    const { name, description } = parseSkillMd(text["SKILL.md"]!);
+    const files = Object.entries(text).map(([path, t]) => skillFile(path, t));
+    const draftId = randomUUID();
+    await putFiles((path) => draftObjectKey(draftId, path), text, files);
+    const draft: Draft = { roomId, name, description, files, by: user.username, source, ttl: Math.floor(Date.now() / 1000) + DRAFT_DAYS * 86_400 };
+    await db.send(new PutCommand({ TableName, Item: { ...skillDraftKey(draftId), ...draft } }));
+    return { draftId, files, name, description };
+  }
+
   return {
     async presignUpload(user: User, roomId: string) {
       await requireManager(roomId, user);
@@ -48,16 +61,13 @@ export function draftsRepo() {
       await requireManager(roomId, user);
       const zip = UPLOAD_ID.test(uploadId) && await findBytes(zipKey(roomId, user.userId, uploadId));
       if (!zip) throw new ValidationError("That upload isn't there; try again.");
-      const text = validateTree(unzipSkill(Buffer.from(zip)));
-      const { name, description } = parseSkillMd(text["SKILL.md"]!);
-      const files = Object.entries(text).map(([path, t]) => skillFile(path, t));
-      const draftId = randomUUID();
-      await putFiles((path) => draftObjectKey(draftId, path), text, files);
-      const draft: Draft = {
-        roomId, name, description, files, by: user.username, source: "zip", ttl: Math.floor(Date.now() / 1000) + DRAFT_DAYS * 86_400,
-      };
-      await db.send(new PutCommand({ TableName, Item: { ...skillDraftKey(draftId), ...draft } }));
-      return { draftId, files, name, description };
+      return store(user, roomId, unzipSkill(Buffer.from(zip)), "zip");
+    },
+
+    /** The role is checked before anything is fetched, so nobody else can make the Lambda call GitHub. */
+    async fromGitHub(user: User, roomId: string, url: unknown) {
+      await requireManager(roomId, user);
+      return store(user, roomId, await fetchFolder(url), "github");
     },
 
     async readFile(user: User, roomId: string, draftId: string, path: string): Promise<string> {
@@ -77,7 +87,7 @@ export function draftsRepo() {
       if (asName) files["SKILL.md"] = renameSkillMd(files["SKILL.md"]!, asName);
       const skill = await skillsRepo().createRoomSkill(user, roomId, files, { createdBy: draft.by, approvedBy: user.username });
       await db.send(new DeleteCommand({ TableName, Key: skillDraftKey(draftId) }));
-      await note(roomId, user, `approved the ${skill.name} draft from a .zip`);
+      await note(roomId, user, `approved the ${skill.name} draft from ${FROM[draft.source]}`);
       return skill;
     },
 
@@ -85,7 +95,7 @@ export function draftsRepo() {
     async discard(user: User, roomId: string, draftId: string): Promise<void> {
       const draft = await live(user, roomId, draftId);
       await db.send(new DeleteCommand({ TableName, Key: skillDraftKey(draftId) }));
-      await note(roomId, user, `discarded the ${draft.name} draft from a .zip`);
+      await note(roomId, user, `discarded the ${draft.name} draft from ${FROM[draft.source]}`);
     },
   };
 }

@@ -12,10 +12,10 @@ export interface Auth {
 }
 
 /**
- * Cognito users, the `creators` group (who may create rooms) and the JWT authorizer for the HTTP API. A PreSignUp
- * trigger refuses reserved usernames and agents' names everywhere, and records each name it lets through. Floci sends
- * no email, so locally that trigger also confirms every account at once; on AWS sign-up needs an email address and a
- * confirmation code.
+ * Cognito users, the `creators` group (who may create rooms), the `admins` group (who curate the global skill
+ * library) and the JWT authorizer for the HTTP API. A PreSignUp trigger refuses reserved usernames and agents' names
+ * everywhere, and records each name it lets through. Floci sends no email, so locally that trigger also confirms every
+ * account at once; on AWS sign-up needs an email address and a confirmation code.
  *
  * Anyone may start a sign-up, so the trigger may only read agent-name counts and write username records, each by its
  * partition key. The Null condition stops a request without a key from passing ForAllValues trivially.
@@ -52,6 +52,11 @@ export function addAuth(stack: CoreStack): Auth {
     userPoolId: userPool.userPoolId,
     groupName: "creators",
     description: "May create rooms (npm run grant -- <username> creators)",
+  });
+  new cognito.CfnUserPoolGroup(stack, "AdminsGroup", {
+    userPoolId: userPool.userPoolId,
+    groupName: "admins",
+    description: "Curate the global skill library (npm run grant -- <username> admins)",
   });
   // Floci's tokens name their issuer with a literal loopback IP, not localhost.
   const issuer = isLocal

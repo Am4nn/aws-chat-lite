@@ -4,7 +4,7 @@ import { agentsRepo } from "../agents/repo.js";
 import { auditRepo } from "../audit/repo.js";
 import type { User } from "../lib/auth.js";
 import { bestEffort } from "../lib/best-effort.js";
-import { batchGet, conditionFailed, docClient, failedAt, queryAll, tableName, transactWrite, withoutKeys } from "../lib/db.js";
+import { batchGet, conditionFailed, docClient, failedAt, queryAll, tableName, transactWrite, withoutKeys, type TransactItem } from "../lib/db.js";
 import { Conflict, Forbidden, NotFound, ValidationError } from "../lib/errors.js";
 import { agentKey, roomKey, roomMetaKey, roomSkillKey, skillMetaKey, skillVersionKey } from "../lib/keys.js";
 import { can } from "../rooms/access.js";
@@ -121,6 +121,50 @@ export function skillsRepo() {
     TableName, Key: agentKey(roomId, agent.agentId), UpdateExpression: "DELETE skills :name", ExpressionAttributeValues: { ":name": new Set([name]) },
   }));
 
+  /** Puts the room's pointer to a skill, in one transaction with a slot under the room's cap and whatever `also` writes. */
+  async function addToRoom(roomId: string, item: RoomSkillItem, also: TransactItem[], nameTaken: Conflict) {
+    try {
+      await transactWrite([
+        {
+          Update: {
+            TableName, Key: roomMetaKey(roomId), UpdateExpression: "ADD skillCount :one",
+            ConditionExpression: "attribute_exists(pk) AND (attribute_not_exists(skillCount) OR skillCount < :max)",
+            ExpressionAttributeValues: { ":one": 1, ":max": SKILL_LIMITS.perRoom },
+          },
+        },
+        { Put: { TableName, Item: { ...roomSkillKey(roomId, item.name), ...item }, ConditionExpression: "attribute_not_exists(pk)" } },
+        ...also,
+      ]);
+    } catch (e) {
+      if (failedAt(e, 0)) throw new Conflict(`A room has at most ${SKILL_LIMITS.perRoom} skills.`);
+      if (failedAt(e, 1)) throw nameTaken;
+      throw e;
+    }
+  }
+
+  /** What the room's pointer copies from version n: its SKILL.md's description and tools, and its privacy. */
+  async function pinnable(skillId: string, n: number) {
+    const target = await version(skillId, n);
+    const text = target && await findText(skillObjectKey(skillId, n, "SKILL.md"));
+    if (!text) throw new NotFound("No such version.");
+    const { description, requires } = parseSkillMd(text);
+    return { description, requires, private: !!target.private };
+  }
+
+  /** Points the room's skill at version n, unless someone replaced the skill under that name meanwhile. */
+  async function repin(roomId: string, item: RoomSkillItem, n: number) {
+    const { description, requires, private: hidden } = await pinnable(item.skillId, n);
+    try {
+      await db.send(new UpdateCommand({
+        TableName, Key: roomSkillKey(roomId, item.name), ...pin, ConditionExpression: "skillId = :id",
+        ExpressionAttributeValues: { ":v": n, ":description": description, ":requires": requires, ":private": hidden, ":id": item.skillId },
+      }));
+    } catch (e) {
+      if (conditionFailed(e)) throw changed(item.name);
+      throw e;
+    }
+  }
+
   return {
     listRoom,
     version,
@@ -153,22 +197,12 @@ export function skillsRepo() {
       const keyOf = (path: string) => skillObjectKey(skillId, 1, path);
       await putFiles(keyOf, text, manifest);
       try {
-        await transactWrite([
-          {
-            Update: {
-              TableName, Key: roomMetaKey(roomId), UpdateExpression: "ADD skillCount :one",
-              ConditionExpression: "attribute_exists(pk) AND (attribute_not_exists(skillCount) OR skillCount < :max)",
-              ExpressionAttributeValues: { ":one": 1, ":max": SKILL_LIMITS.perRoom },
-            },
-          },
-          { Put: { TableName, Item: { ...roomSkillKey(roomId, name), ...item }, ConditionExpression: "attribute_not_exists(pk)" } },
+        await addToRoom(roomId, item, [
           { Put: { TableName, Item: { ...skillMetaKey(skillId), ...meta, reserved: 1 } } },
           { Put: { TableName, Item: { ...skillVersionKey(skillId, 1), ...first } } },
-        ]);
+        ], taken(name));
       } catch (e) {
         await discard(manifest.map((f) => keyOf(f.path)));
-        if (failedAt(e, 0)) throw new Conflict(`A room has at most ${SKILL_LIMITS.perRoom} skills.`);
-        if (failedAt(e, 1)) throw taken(name);
         throw e;
       }
       await note(roomId, user, `created skill ${name}`);
@@ -284,20 +318,30 @@ export function skillsRepo() {
       await requireManager(roomId, user);
       const item = await found(roomId, name);
       if (item.source !== "room") throw new ValidationError("An installed skill changes version by updating it from the library.");
-      const target = await version(item.skillId, n);
-      const text = target && await findText(skillObjectKey(item.skillId, n, "SKILL.md"));
-      if (!text) throw new NotFound("No such version.");
-      const { description, requires } = parseSkillMd(text);
-      try {
-        await db.send(new UpdateCommand({
-          TableName, Key: roomSkillKey(roomId, name), ...pin, ConditionExpression: "skillId = :id",
-          ExpressionAttributeValues: { ":v": n, ":description": description, ":requires": requires, ":private": !!target.private, ":id": item.skillId },
-        }));
-      } catch (e) {
-        if (conditionFailed(e)) throw changed(name);
-        throw e;
-      }
+      await repin(roomId, item, n);
       await note(roomId, user, `pinned ${name} to v${n}`);
+    },
+
+    /**
+     * A library skill joins the room pinned at version n, under `asName` when the room already uses its own name. Its
+     * files stay the library's; the room holds only the pointer, so a newer library version never changes it.
+     */
+    async install(user: User, roomId: string, global: Pick<SkillMeta, "name" | "skillId" | "latest">, n: number, asName = global.name): Promise<RoomSkill> {
+      await requireManager(roomId, user);
+      if (RESERVED.has(asName)) throw new ValidationError(`${asName} is a reserved name; pick another.`);
+      const item: RoomSkillItem = { name: asName, skillId: global.skillId, source: "global", pinned: n, ...await pinnable(global.skillId, n) };
+      await addToRoom(roomId, item, [], new Conflict(`This room already has a skill called ${asName}; install it under another name.`));
+      await note(roomId, user, `installed ${global.name} v${n} from the library${asName === global.name ? "" : ` as ${asName}`}`);
+      return view(item, global.latest, []);
+    },
+
+    /** Re-pins an installed skill to another library version, newer or older. */
+    async update(user: User, roomId: string, name: string, n: number): Promise<void> {
+      await requireManager(roomId, user);
+      const item = await found(roomId, name);
+      if (item.source !== "global") throw new ValidationError("Only a skill installed from the library is updated; roll your own skill back instead.");
+      await repin(roomId, item, n);
+      await note(roomId, user, `updated ${name} from v${item.pinned} to v${n}`);
     },
   };
 }

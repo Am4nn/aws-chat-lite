@@ -27,15 +27,15 @@ const agent = (agentId: string, skills?: string[]) => ({
   pk: "ROOM#r", sk: `AGENT#${agentId}`, agentId, name: agentId, builtIn: false, ...(skills && { skills: new Set(skills) }),
 });
 
-type Fake = { role?: string; agents?: Record<string, unknown>[]; reserved?: number; cancelAt?: number };
+type Fake = { role?: string; agents?: Record<string, unknown>[]; reserved?: number; cancelAt?: number; source?: string };
 
 /** Room `r`, where the caller has `role` and `pr-review` (s1) is at v2; a transaction fails at item `cancelAt`. */
-function fakeTable({ role = "admin", agents = [agent("scout")], reserved = 3, cancelAt }: Fake = {}) {
+function fakeTable({ role = "admin", agents = [agent("scout")], reserved = 3, cancelAt, source = "room" }: Fake = {}) {
   return vi.spyOn(docClient(), "send").mockImplementation((async (c: unknown) => {
     if (c instanceof GetCommand) {
       const { sk } = c.input.Key as { sk: string };
       if (sk.startsWith("MEMBER#")) return { Item: { role } };
-      if (sk === "SKILL#pr-review") return { Item: roomSkill };
+      if (sk === "SKILL#pr-review") return { Item: { ...roomSkill, source } };
       if (sk === "VER#000001") return { Item: { skillId: "s1", version: 1, files: [] } };
       if (sk === "META") return { Item: { skillId: "s1", latest: 2 } };
       return {};
@@ -142,5 +142,47 @@ describe("skills repo", () => {
     const [pin] = sent(send, UpdateCommand);
     expect(pin!.input).toMatchObject({ Key: { sk: "SKILL#pr-review" }, ExpressionAttributeValues: { ":v": 1, ":description": "The old way" } });
     await expect(skillsRepo().rollback(ann, "r", "pr-review", 7)).rejects.toThrow("No such version.");
+  });
+
+  it("installs a library version under the room's name for it, within the room's cap, with that version's description", async () => {
+    const send = fakeTable();
+    const skill = await skillsRepo().install(ann, "r", { name: "pr-review", skillId: "g1", latest: 3 }, 1, "team-review");
+    expect(skill).toEqual({
+      name: "team-review", skillId: "g1", source: "global", pinned: 1, latest: 3, description: "The old way", requires: [], agents: [],
+    });
+    const [items] = sent(send, TransactWriteCommand).map((t) => t.input.TransactItems!);
+    expect(items!.map((i) => Object.keys(i)[0])).toEqual(["Update", "Put"]);
+    expect(items![0]!.Update).toMatchObject({ Key: { pk: "ROOM#r", sk: "META" }, UpdateExpression: "ADD skillCount :one" });
+    expect(items![1]!.Put).toMatchObject({
+      Item: { pk: "ROOM#r", sk: "SKILL#team-review", skillId: "g1", source: "global", pinned: 1, private: false },
+      ConditionExpression: "attribute_not_exists(pk)",
+    });
+    expect(stored.puts).toEqual([]);
+  });
+
+  it("refuses an install under a taken or reserved name, into a full room, of a missing version, or by a member", async () => {
+    const global = { name: "pr-review", skillId: "g1", latest: 3 };
+    fakeTable({ cancelAt: 1 });
+    await expect(skillsRepo().install(ann, "r", global, 1, "pr-review"))
+      .rejects.toThrow("This room already has a skill called pr-review; install it under another name.");
+    fakeTable({ cancelAt: 0 });
+    await expect(skillsRepo().install(ann, "r", global, 1, "notes")).rejects.toThrow("A room has at most 50 skills.");
+    fakeTable();
+    await expect(skillsRepo().install(ann, "r", global, 1, "install")).rejects.toThrow("install is a reserved name");
+    await expect(skillsRepo().install(ann, "r", global, 7, "notes")).rejects.toThrow("No such version.");
+    fakeTable({ role: "member" });
+    await expect(skillsRepo().install(ann, "r", global, 1, "notes")).rejects.toThrow("Only the room's owner and admins can change its skills.");
+  });
+
+  it("updates an installed skill by pinning another library version, and leaves the room's own skills to rollback", async () => {
+    const send = fakeTable({ source: "global" });
+    await skillsRepo().update(ann, "r", "pr-review", 1);
+    const [pin] = sent(send, UpdateCommand);
+    expect(pin!.input).toMatchObject({
+      Key: { sk: "SKILL#pr-review" }, ConditionExpression: "skillId = :id", ExpressionAttributeValues: { ":v": 1, ":description": "The old way", ":id": "s1" },
+    });
+    await expect(skillsRepo().rollback(ann, "r", "pr-review", 1)).rejects.toThrow("updating it from the library");
+    fakeTable();
+    await expect(skillsRepo().update(ann, "r", "pr-review", 1)).rejects.toThrow("Only a skill installed from the library is updated");
   });
 });
