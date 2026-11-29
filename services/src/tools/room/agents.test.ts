@@ -23,6 +23,7 @@ vi.mock("../../agents/repo.js", () => ({
     updateByAgent: fake.updateByAgent,
   }),
 }));
+vi.mock("../../skills/repo.js", () => ({ skillsRepo: () => ({ listRoom: async () => [{ name: "pr-review" }, { name: "notes" }] }) }));
 vi.mock("../../connections/repo.js", () => ({ connectionsRepo: () => ({ get: async () => ({ github: fake.github, mcp: [] }) }) }));
 
 const env = {
@@ -32,7 +33,7 @@ const env = {
 } as ToolEnv;
 /** The creating agent as it is stored now, which may differ from the copy its run started with. */
 const scoutNow = (over: Partial<Agent> & { deleted?: boolean } = {}) => {
-  fake.scout = agent("S", "scout", { tools: ["room_agents", "web"], delegates: ["A1"], ...over });
+  fake.scout = agent("S", "scout", { tools: ["room_agents", "web"], delegates: ["A1"], skills: ["pr-review"], ...over });
 };
 const bea = { userId: "u-bea", username: "bea" };
 const tool = (name: string) => AGENT_TOOLS.find((t) => t.spec.name === name)!;
@@ -130,6 +131,19 @@ describe("agent_create", () => {
     expect(fake.createByAgent.mock.calls[0][1]).toMatchObject({ delegates: ["A1"] });
   });
 
+  it("gives only room skills the creator was given itself, and none unless it lists them", async () => {
+    expect(await create.check!({ name: "helper", tools: [], skills: ["pr-review"] }, env)).toBeNull();
+    expect(await create.check!({ name: "helper", tools: [], skills: ["notes"] }, env))
+      .toBe("@scout can't give what it doesn't have: the notes skill. Ask a member to add it by hand.");
+    expect(await create.check!({ name: "helper", tools: [], skills: ["nope"] }, env)).toBe("There's no skill nope in this room.");
+    expect(await create.check!({ name: "helper", tools: [], skills: "pr-review" }, env)).toBe("skills is a list of up to 20 skill names.");
+    const pinned = await create.pinned!({ name: "helper", tools: [], skills: ["pr-review"] }, env);
+    expect(pinned).toMatchObject({ skills: ["pr-review"] });
+    await create.run(pinned, env);
+    expect(fake.createByAgent.mock.calls[0][1]).toMatchObject({ skills: ["pr-review"] });
+    expect(await create.pinned!({ name: "helper", tools: [] }, env)).not.toHaveProperty("skills");
+  });
+
   it("asks with the new agent's name and kinds", () => {
     expect(create.ask!({ name: "helper", tools: ["web", "room_read"] }, env)).toBe("Create @helper (web, room_read)?");
     expect(create.ask!({ name: "helper", tools: [] }, env)).toBe("Create @helper (no tools)?");
@@ -174,6 +188,14 @@ describe("agent_edit", () => {
     expect(pinned).toEqual({ agent: "helper", tools: ["web"], delegates: ["reviewer"] });
     await edit.run(pinned, env);
     expect(fake.updateByAgent).toHaveBeenCalledWith("R", "H", { tools: ["web"], delegates: ["A1"] }, "S");
+  });
+
+  it("changes the skills of an agent it made only to room skills it has itself", async () => {
+    expect(await edit.check!({ agent: "helper", skills: ["notes"] }, env))
+      .toBe("@scout can't give what it doesn't have: the notes skill. Ask a member to add it by hand.");
+    expect(await edit.check!({ agent: "helper", skills: [] }, env)).toBeNull();
+    await edit.run({ agent: "helper", skills: ["pr-review"] }, env);
+    expect(fake.updateByAgent).toHaveBeenCalledWith("R", "H", { skills: ["pr-review"] }, "S");
   });
 
   it("asks with the agent's name", () => expect(edit.ask!({ agent: "@Helper", instructions: "x" }, env)).toBe("Change @helper?"));

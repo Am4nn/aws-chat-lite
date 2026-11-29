@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
-import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { docClient } from "../lib/db.js";
 import { Conflict } from "../lib/errors.js";
 import { agentsRepo } from "./repo.js";
@@ -70,6 +70,31 @@ describe("agents repo: names are never someone's username", () => {
   it("a copy moves past names that are usernames", async () => {
     fakeTable({ usernames: ["scout", "Scout-2"] });
     expect(await agentsRepo().create(ann, "r", scout, { unique: true })).toMatchObject({ name: "scout-3" });
+  });
+});
+
+describe("agents repo: an agent's skills", () => {
+  const writes = (send: ReturnType<typeof fakeTable>) => send.mock.calls.map(([c]) => c);
+
+  it("stores the skills an agent makes another with as a string set, which grants add to and take from", async () => {
+    const send = fakeTable();
+    const made = await agentsRepo().createByAgent("r", { ...scout, name: "helper", skills: ["notes"] }, { agentId: "a1", name: "scout" });
+    const [items] = transactions(send);
+    expect(items!.find((i) => i.Put?.Item?.sk === `AGENT#${made.agentId}`)!.Put!.Item!.skills).toEqual(new Set(["notes"]));
+    expect(made.skills).toEqual(["notes"]);
+    await agentsRepo().createByAgent("r", { ...scout, name: "plain", skills: [] }, { agentId: "a1", name: "scout" });
+    expect(transactions(send)[1]!.find((i) => i.Put?.Item?.name === "plain")!.Put!.Item!.skills).toBeUndefined();
+  });
+
+  it("replaces them on an agent's edit, and removes the set when none are left, since a set can't be empty", async () => {
+    const send = fakeTable();
+    await agentsRepo().update(ann, "r", "a1", { skills: ["notes", "pr-review"] });
+    await agentsRepo().update(ann, "r", "a1", { skills: [] });
+    const [set, removed] = writes(send).filter((c) => c instanceof UpdateCommand) as UpdateCommand[];
+    expect(set!.input.UpdateExpression).toMatch(/^SET .*#skills = :skills/);
+    expect(set!.input.ExpressionAttributeValues![":skills"]).toEqual(new Set(["notes", "pr-review"]));
+    expect(removed!.input.UpdateExpression).toMatch(/ REMOVE skills$/);
+    expect(removed!.input.ExpressionAttributeValues).not.toHaveProperty(":skills");
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Agent, Delegates, ToolKind } from "../threads/types.js";
 import {
   BUILT_IN, agentModel, agentName, agentOrDefault, canAgentEdit, canChange, delegateList, delegatesTo, grantRefusal, instructionsText, mapKinds,
-  mentionedAgents, toolKinds,
+  mentionedAgents, skillList, toolKinds,
 } from "./model.js";
 
 const NAME_RULE = "Agent names use a-z, 0-9 and dashes, 2 to 32 characters, starting with a letter.";
@@ -76,6 +76,19 @@ describe("grantRefusal", () => {
       .toBe("@scout can't give what it doesn't have: any agent. Ask a member to add it by hand.");
     expect(grantRefusal({ ...scout, delegates: "all" }, { tools: [], delegates: "all" }, named)).toBeNull();
     expect(grantRefusal({ ...scout, delegates: "all" }, { tools: [], delegates: ["A2"] }, named)).toBeNull();
+  });
+  it("lets an agent pass on only the skills it was given", () => {
+    const reviewer = { ...scout, skills: ["pr-review"] };
+    expect(grantRefusal(reviewer, { tools: [], delegates: [], skills: ["pr-review"] }, named)).toBeNull();
+    expect(grantRefusal(reviewer, { tools: ["github"], delegates: [], skills: ["pr-review", "notes"] }, named))
+      .toBe("@scout can't give what it doesn't have: github, the notes skill. Ask a member to add it by hand.");
+  });
+});
+
+describe("skillList", () => {
+  it("dedupes and sorts skill names", () => expect(skillList(["notes", "pr-review", "notes"])).toEqual(["notes", "pr-review"]));
+  it.each([["notes"], [[4]], [Array.from({ length: 21 }, (_, i) => `s${i}`)]])("refuses %j", (raw) => {
+    expect(() => skillList(raw)).toThrow("skills is a list of up to 20 skill names.");
   });
 });
 
