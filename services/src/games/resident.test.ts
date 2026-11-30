@@ -47,6 +47,14 @@ describe("residentRequest", () => {
     expect(system).toContain(`"${claim.text}" (shown to be false)`);
   });
 
+  it("Ines keeps the banding back until she has been shown the drawer or the wrappers", () => {
+    const before = residentRequest(c, newPlay(c), { to: "ines" }).system;
+    expect(before).toContain("42 crowns");
+    expect(before).not.toMatch(/\bband|wrapper/i);
+    const banding = c.clues.find((k) => k.id === "banding")!;
+    expect(residentRequest(c, { ...newPlay(c), found: ["drawer", "banding"] }, { to: "ines" }).system).toContain(banding.body);
+  });
+
   it("gives Pell his own guilt", () => {
     const pell = residentRequest(c, newPlay(c), { to: "pell" });
     for (const fact of resident("pell").knows) expect(pell.system).toContain(fact);

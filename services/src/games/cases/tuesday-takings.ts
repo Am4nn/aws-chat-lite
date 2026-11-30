@@ -73,7 +73,7 @@ export const tuesdayTakings: CaseFile = {
       persona:
         "Ines Marlow has run the post office for twenty years. Brisk, proud and tidy to a fault, with the neatest handwriting in town. The theft feels like a personal insult, and she is short with anyone who hints she was careless.",
       knows: [
-        'On Tuesday at 19:30 you counted the day\'s takings, 42 crowns, wrapped them in the post office\'s own paper bands printed "Hollow Creek Post", and put them in the tin in the counter drawer.',
+        "On Tuesday at 19:30 you counted the day's takings, 42 crowns, and put them in the tin in the counter drawer.",
         "You locked the front door at 19:30 and spent the evening at home with your sister. The drawer has no lock of its own; the front door is the lock.",
         "Only two keys open the post office: yours, which never leaves your ring, and the spare at Mara's clock shop.",
         "At eight this morning the drawer was shut, with no marks on it, and the tin was gone.",
@@ -154,15 +154,15 @@ export const tuesdayTakings: CaseFile = {
       id: "latch",
       title: "Theo's confession",
       kind: "testimony",
-      unlockedBy: { claimBroken: "theo-bed" },
+      unlockedBy: [{ claimBroken: "theo-bed" }],
       body: 'Theo: "All right. I took Mara\'s spare and let myself into the post office to rub my 6 crowns out of the ledger. I left at 22:35 with the door on the latch, because the lock scrapes. I never opened the drawer."',
     },
     {
       id: "banding",
       title: "Ines's count",
       kind: "testimony",
-      unlockedBy: { present: "drawer", to: "ines" },
-      body: 'Ines: "42 crowns, banded in our wrappers, at 19:30. Hollow Creek Post printed on every band."',
+      unlockedBy: [{ present: "drawer", to: "ines" }, { present: "wrappers", to: "ines" }],
+      body: 'Ines: "42 crowns at 19:30, every coin banded in our own wrappers, Hollow Creek Post printed on each band. Used bands go back in my drawer; not one ever leaves this office."',
     },
   ],
   links: [

@@ -75,6 +75,11 @@ describe("present", () => {
     expect(state.clock).toBe(1095);
   });
 
+  it("showing Ines the burned wrappers unlocks her banding testimony too", () => {
+    const { effect } = last(play(examine("wrappers")), { kind: "present", to: "ines", clue: "wrappers" });
+    expect(effect.unlocked).toEqual(["banding"]);
+  });
+
   it("needs a clue the player has found", () => {
     expect(() => play({ kind: "present", to: "ines", clue: "drawer" })).toThrow(ValidationError);
   });

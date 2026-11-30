@@ -26,6 +26,11 @@ describe("validateCase rejects", () => {
     expect(validateCase(c)).toEqual(expect.arrayContaining(["clue banding can't be found", "proof set 1: d-banding can't be made"]));
   });
 
+  it("a clue reached through any one of its unlocks", () => {
+    const c = broken((c) => (c.clues.find((k) => k.id === "banding")!.unlockedBy = [{ present: "nowhere", to: "ines" }, { present: "drawer", to: "ines" }]));
+    expect(validateCase(c)).toEqual(["clue banding: unknown clue nowhere"]);
+  });
+
   it("an innocent resident without a reachable clearedBy", () => {
     expect(validateCase(broken((c) => delete resident(c, "ines").clearedBy))).toContain("resident ines can't be cleared");
     const unreachable = broken((c) => {
@@ -37,7 +42,7 @@ describe("validateCase rejects", () => {
 
   it("a culprit, claim or proof that doesn't exist, and a clue linked to itself", () => {
     expect(validateCase(broken((c) => (c.culprit = "bob" as CaseFile["culprit"])))).toContain("unknown culprit bob");
-    const unknownClaim = broken((c) => (c.clues.find((k) => k.id === "latch")!.unlockedBy = { claimBroken: "theo-lies" }));
+    const unknownClaim = broken((c) => (c.clues.find((k) => k.id === "latch")!.unlockedBy = [{ claimBroken: "theo-lies" }]));
     expect(validateCase(unknownClaim)).toContain("clue latch: unknown claim theo-lies");
     expect(validateCase(broken((c) => (c.proofSets = [])))).toContain("nothing proves the culprit");
     const selfLink = broken((c) => (c.links.find((l) => l.id === "d-banding")!.clues = ["wrappers", "wrappers"]));
@@ -45,7 +50,7 @@ describe("validateCase rejects", () => {
   });
 
   it("an unlock for someone who isn't a resident, and a clue somewhere that isn't a location", () => {
-    const strangerUnlock = broken((c) => (c.clues.find((k) => k.id === "banding")!.unlockedBy = { present: "drawer", to: "bob" as CaseFile["culprit"] }));
+    const strangerUnlock = broken((c) => (c.clues.find((k) => k.id === "banding")!.unlockedBy = [{ present: "drawer", to: "bob" as CaseFile["culprit"] }]));
     expect(validateCase(strangerUnlock)).toContain("clue banding: unknown resident bob");
     const nowhere = broken((c) => (c.clues.find((k) => k.id === "hook")!.foundAt = "church" as Clue["foundAt"]));
     expect(validateCase(nowhere)).toContain("clue hook: unknown location church");

@@ -1,5 +1,5 @@
 import { ValidationError } from "../lib/errors.js";
-import type { CaseFile, Clue, ClueId, DeductionId, Link, ResidentId } from "./case.js";
+import type { CaseFile, Clue, ClueId, DeductionId, Link, ResidentId, Unlock } from "./case.js";
 
 const EVENING_STARTS = 18 * 60;
 const MIDNIGHT = 24 * 60;
@@ -159,8 +159,8 @@ function speak(s: PlayState, to: ResidentId, line: string, instruction?: "conced
   return said ? { to, instruction: said } : { to };
 }
 
-function unlock(c: CaseFile, s: PlayState, opens: (by: NonNullable<Clue["unlockedBy"]>) => boolean): ClueId[] {
-  const unlocked = c.clues.filter((k) => k.unlockedBy && opens(k.unlockedBy) && !s.found.includes(k.id)).map((k) => k.id);
+function unlock(c: CaseFile, s: PlayState, opens: (by: Unlock) => boolean): ClueId[] {
+  const unlocked = c.clues.filter((k) => k.unlockedBy?.some(opens) && !s.found.includes(k.id)).map((k) => k.id);
   s.found.push(...unlocked);
   return unlocked;
 }

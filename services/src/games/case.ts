@@ -3,6 +3,9 @@ export type ResidentId = "theo" | "mara" | "ines" | "pell";
 export type DeductionId = string;
 export type LocationId = "clockshop" | "lantern" | "post" | "board";
 
+/** Showing a clue to a resident, or breaking one of their claims. */
+export type Unlock = { present: ClueId; to: ResidentId } | { claimBroken: string };
+
 export type Clue = {
   id: ClueId;
   title: string;
@@ -10,7 +13,8 @@ export type Clue = {
   body: string;
   /** Where the clue can be examined. Testimony has no place: a resident gives it up. */
   foundAt?: LocationId;
-  unlockedBy?: { present: ClueId; to: ResidentId } | { claimBroken: string };
+  /** Any one of these gives the clue up. */
+  unlockedBy?: Unlock[];
 };
 
 type Claim = { id: string; text: string; isLie: boolean; brokenBy: ClueId[] };
@@ -63,12 +67,11 @@ export function validateCase(c: CaseFile): string[] {
     }
   }
   for (const clue of c.clues) {
-    const by = clue.unlockedBy;
     if (clue.foundAt && !c.locations.some((l) => l.id === clue.foundAt)) errors.push(`clue ${clue.id}: unknown location ${clue.foundAt}`);
-    if (by && "present" in by) knownClue(`clue ${clue.id}`, by.present);
-    if (by && "present" in by && !c.residents.some((r) => r.id === by.to)) errors.push(`clue ${clue.id}: unknown resident ${by.to}`);
-    if (by && "claimBroken" in by && !claims.some((k) => k.id === by.claimBroken)) {
-      errors.push(`clue ${clue.id}: unknown claim ${by.claimBroken}`);
+    for (const by of clue.unlockedBy ?? []) {
+      if ("present" in by) knownClue(`clue ${clue.id}`, by.present);
+      if ("present" in by && !c.residents.some((r) => r.id === by.to)) errors.push(`clue ${clue.id}: unknown resident ${by.to}`);
+      if ("claimBroken" in by && !claims.some((k) => k.id === by.claimBroken)) errors.push(`clue ${clue.id}: unknown claim ${by.claimBroken}`);
     }
   }
   for (const link of c.links) link.clues.forEach((id) => knownClue(`link ${link.id}`, id));
@@ -97,13 +100,13 @@ export function validateCase(c: CaseFile): string[] {
 }
 
 /**
- * The clues a player can get to: those lying somewhere, plus, until nothing changes, those unlocked by presenting a
- * reachable clue or by breaking a claim with one.
+ * The clues a player can get to: those lying somewhere, plus, until nothing changes, those any one of whose unlocks
+ * presents a reachable clue or breaks a claim with one.
  */
 function reachableClues(c: CaseFile): Set<ClueId> {
   const reachable = new Set(c.clues.filter((k) => k.foundAt).map((k) => k.id));
   const claims = c.residents.flatMap((r) => r.claims);
-  const opens = (by: NonNullable<Clue["unlockedBy"]>) =>
+  const opens = (by: Unlock) =>
     "present" in by
       ? reachable.has(by.present)
       : claims.some((k) => k.id === by.claimBroken && k.brokenBy.some((id) => reachable.has(id)));
@@ -111,7 +114,7 @@ function reachableClues(c: CaseFile): Set<ClueId> {
   while (grew) {
     grew = false;
     for (const clue of c.clues) {
-      if (!reachable.has(clue.id) && clue.unlockedBy && opens(clue.unlockedBy)) {
+      if (!reachable.has(clue.id) && clue.unlockedBy?.some(opens)) {
         reachable.add(clue.id);
         grew = true;
       }
