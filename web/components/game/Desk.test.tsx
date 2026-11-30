@@ -3,7 +3,7 @@ import { act as flush, cleanup, fireEvent, render, screen } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ActionResult } from "@/lib/game-types";
 import { Desk } from "./Desk";
-import { deduction, kase, ledger, openView, phone } from "./fixtures";
+import { confession, deduction, kase, ledger, openView, phone } from "./fixtures";
 
 afterEach(cleanup);
 
@@ -49,5 +49,12 @@ describe("Desk", () => {
   it("keeps an outline in the tray for every clue still to examine", () => {
     render(<Desk kase={kase} view={view} act={vi.fn()} onAccuse={() => {}} />);
     expect(screen.getByRole("listitem", { name: /The drawer, not examined/ })).toBeTruthy();
+  });
+
+  it("says how much is left to uncover by talking, without naming it", () => {
+    const { rerender } = render(<Desk kase={kase} view={view} act={vi.fn()} onAccuse={() => {}} />);
+    expect(screen.getByText("2 more to uncover by talking")).toBeTruthy();
+    rerender(<Desk kase={kase} view={{ ...view, found: [phone, ledger, confession] }} act={vi.fn()} onAccuse={() => {}} />);
+    expect(screen.getByText("1 more to uncover by talking")).toBeTruthy();
   });
 });

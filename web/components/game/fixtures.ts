@@ -21,6 +21,7 @@ export const kase: CasePublic = {
     { id: "ledger", title: "The ledger", kind: "document", foundAt: "post" },
     { id: "drawer", title: "The drawer", kind: "object", foundAt: "post" },
   ],
+  testimonyCount: 2,
 };
 
 export const phone: Clue = {
@@ -31,6 +32,8 @@ export const ledger: Clue = {
   id: "ledger", title: "The ledger", kind: "document", foundAt: "post",
   body: 'The last line is rubbed out and written over as "nothing", stamped at 22:17. Under it: "Theo owes 6".',
 };
+
+export const confession: Clue = { id: "latch", title: "A confession", kind: "testimony", body: 'Theo: "I left at 22:35."' };
 
 export const deduction = (id: string, text: string, clues: [string, string] = ["phone", "ledger"]): Link => ({ id, clues, text });
 

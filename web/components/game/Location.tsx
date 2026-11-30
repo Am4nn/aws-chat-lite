@@ -1,8 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import type { Action, ActionResult, CasePublic, LocationId, PlayView, ResidentId } from "@/lib/game-types";
 import { useEscape } from "@/lib/client/useEscape";
+
+/** Tab and Shift+Tab cycle through the dialog's own controls, so keyboard focus can't wander behind it. */
+function holdTab(e: KeyboardEvent<HTMLElement>) {
+  if (e.key !== "Tab") return;
+  const controls = [...e.currentTarget.querySelectorAll<HTMLElement>("button, [href], input, [tabindex]:not([tabindex='-1'])")];
+  const at = controls.indexOf(document.activeElement as HTMLElement);
+  e.preventDefault();
+  controls[(at + (e.shiftKey ? -1 : 1) + controls.length) % controls.length]?.focus();
+}
 
 /** One place on the street: who's there to talk to, and what's lying about to examine. */
 export function Location({ kase, view, place, act, onTalk }: {
@@ -13,10 +22,19 @@ export function Location({ kase, view, place, act, onTalk }: {
   const name = kase.locations.find((l) => l.id === place)?.name;
   const people = kase.residents.filter((r) => r.location === place);
   const things = kase.clues.filter((c) => c.foundAt === place);
+  const opener = useRef<HTMLElement | null>(null);
   const opened = view.found.find((c) => c.id === open);
-  useEscape(!!opened, () => setOpen(null));
 
-  const examine = async (id: string) => {
+  const close = () => {
+    setOpen(null);
+    opener.current?.focus();
+  };
+  useEscape(!!opened, close);
+
+  // A pending examination refuses clicks here rather than through `disabled`, which would throw keyboard focus off the tag.
+  const examine = async (id: string, from: HTMLElement) => {
+    if (busy) return;
+    opener.current = from;
     if (view.found.some((c) => c.id === id)) return setOpen(id);
     setBusy(id);
     const r = await act({ kind: "examine", clue: id });
@@ -41,7 +59,7 @@ export function Location({ kase, view, place, act, onTalk }: {
         {things.map((c) => {
           const bagged = view.found.some((f) => f.id === c.id);
           return (
-            <button key={c.id} type="button" className={bagged ? "hc-thing is-bagged" : "hc-thing"} onClick={() => void examine(c.id)} disabled={busy !== null}>
+            <button key={c.id} type="button" className={bagged ? "hc-thing is-bagged" : "hc-thing"} onClick={(e) => void examine(c.id, e.currentTarget)} aria-busy={busy === c.id || undefined} aria-disabled={(busy !== null && busy !== c.id) || undefined}>
               <span className="hc-thing-title">{c.title}</span>
               <span className="hc-thing-cost">{bagged ? "Bagged" : busy === c.id ? "Examining…" : "Examine · 5 min"}</span>
             </button>
@@ -50,13 +68,13 @@ export function Location({ kase, view, place, act, onTalk }: {
       </div>
 
       {opened && (
-        <div className="hc-scrim" onClick={() => setOpen(null)}>
-          <div role="dialog" aria-label={opened.title} className="hc-tag-card" onClick={(e) => e.stopPropagation()}>
+        <div className="hc-scrim" onClick={close}>
+          <div role="dialog" aria-modal="true" aria-label={opened.title} className="hc-tag-card" onClick={(e) => e.stopPropagation()} onKeyDown={holdTab}>
             <p className="hc-tag-strip">Evidence</p>
             <h2>{opened.title}</h2>
             <p className="hc-tag-where">{name}</p>
             <p className="hc-tag-body">{opened.body}</p>
-            <button type="button" className="hc-small-stamp" onClick={() => setOpen(null)} autoFocus>Bag it</button>
+            <button type="button" className="hc-small-stamp" onClick={close} autoFocus>Bag it</button>
           </div>
         </div>
       )}

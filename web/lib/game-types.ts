@@ -21,6 +21,8 @@ export type CasePublic = {
   residents: { id: ResidentId; name: string; location: LocationId; suggested: [string, string, string] }[];
   /** Only the clues lying somewhere to examine; what residents give up stays hidden until it's found. */
   clues: { id: string; title: string; kind: Clue["kind"]; foundAt: LocationId }[];
+  /** How many clues residents give up; their titles stay hidden until found. */
+  testimonyCount: number;
 };
 
 export type Line = { from: "you" | "them"; text: string };

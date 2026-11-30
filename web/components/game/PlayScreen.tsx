@@ -10,6 +10,7 @@ import type { Action, Game, LocationId, PlayView, ResidentId } from "@/lib/game-
 import { dur, easeOut } from "@/lib/motion";
 import { Accuse } from "./Accuse";
 import { CaseCard } from "./CaseCard";
+import { EVENING_STARTS } from "./clock";
 import { CaseFolder } from "./CaseFolder";
 import { Desk } from "./Desk";
 import { Location } from "./Location";
@@ -65,7 +66,7 @@ export function PlayScreen({ game }: { game: Game }) {
   if (!view) {
     return (
       <div className="hc-game">
-        <TopBar title={kase.title} clock={18 * 60} bagged={0} />
+        <TopBar title={kase.title} clock={EVENING_STARTS} bagged={0} />
         <main className="hc-stage"><CaseFolder kase={kase} open={game.open} onStart={start} /></main>
         {notice}
       </div>

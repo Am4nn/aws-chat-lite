@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Action, ActionResult, CasePublic, PlayView, ResidentId } from "@/lib/game-types";
 import { useEscape } from "@/lib/client/useEscape";
 import { Reveal } from "./Reveal";
+import { isStageDirection } from "./transcript";
 
 const MAX_QUESTION = 200;
 const SPOKEN_WORD_MS = 45;
@@ -25,15 +26,33 @@ export function Talk({ kase, view, who, act }: {
   const [picker, setPicker] = useState<Picker | null>(null);
   const [claim, setClaim] = useState<string | null>(null);
   const log = useRef<HTMLOListElement>(null);
-  useEscape(picker !== null, () => setPicker(null));
+  const input = useRef<HTMLInputElement>(null);
+  const pickerOpener = useRef<HTMLButtonElement | null>(null);
+
+  const closePicker = () => {
+    setPicker(null);
+    setClaim(null);
+    pickerOpener.current?.focus();
+  };
+  useEscape(picker !== null, closePicker);
+
+  const togglePicker = (kind: Picker, opener: HTMLButtonElement) => {
+    if (pending) return;
+    if (picker === kind) return closePicker();
+    pickerOpener.current = opener;
+    setClaim(null);
+    setPicker(kind);
+  };
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [lines.length, pending]);
 
+  // While a reply is on the way the controls refuse clicks here rather than through `disabled`, which would throw
+  // keyboard focus off the button just pressed.
   const send = async (a: Action) => {
-    setPicker(null);
-    setClaim(null);
+    if (pending) return null;
+    if (picker) closePicker();
     setPending(true);
     const r = await act(a);
     setPending(false);
@@ -42,12 +61,15 @@ export function Talk({ kase, view, who, act }: {
     return r;
   };
 
-  const ask = async (text: string) => {
+  const tooLong = question.length > MAX_QUESTION;
+  const askOwn = async () => {
+    const text = question.trim();
+    if (!text || tooLong) return;
     if (await send({ kind: "ask", to: who, text })) setQuestion("");
+    input.current?.focus();
   };
 
   const asked = new Set(lines.filter((l) => l.from === "you").map((l) => l.text));
-  const tooLong = question.length > MAX_QUESTION;
   const newlyFound = view.found.filter((c) => unlocked.includes(c.id));
 
   return (
@@ -68,7 +90,7 @@ export function Talk({ kase, view, who, act }: {
         <ol ref={log} className="hc-log" aria-live="polite">
           {lines.length === 0 && <li className="hc-pencil">Ask a question, or show {resident.name} what you&apos;ve found. Each costs ten minutes.</li>}
           {lines.map((line, i) => {
-            const stage = line.from === "you" && line.text.startsWith("(");
+            const stage = isStageDirection(line);
             const isNew = line.from === "them" && i === lines.length - 1 && line.text === spoken;
             return (
               <li key={i} className={stage ? "is-stage" : line.from === "you" ? "is-you" : "is-them"}>
@@ -86,23 +108,23 @@ export function Talk({ kase, view, who, act }: {
 
         <div className="hc-asks">
           {resident.suggested.map((q) => (
-            <button key={q} type="button" className="hc-ask" disabled={pending} onClick={() => void ask(q)} data-asked={asked.has(q) || undefined}>
+            <button key={q} type="button" className="hc-ask" aria-disabled={pending || undefined} onClick={() => void send({ kind: "ask", to: who, text: q })} data-asked={asked.has(q) || undefined}>
               <span aria-hidden className="hc-box" />{q}
             </button>
           ))}
         </div>
 
-        <form className="hc-own" onSubmit={(e) => { e.preventDefault(); void ask(question.trim()); }}>
-          <input aria-label="Your question" placeholder="Ask your own…" value={question} onChange={(e) => setQuestion(e.target.value)} />
+        <form className="hc-own" onSubmit={(e) => { e.preventDefault(); void askOwn(); }}>
+          <input ref={input} aria-label="Your question" placeholder="Ask your own…" value={question} onChange={(e) => setQuestion(e.target.value)} />
           <span className={tooLong ? "hc-count is-over" : "hc-count"}>{question.length}/{MAX_QUESTION}</span>
-          <button type="submit" className="hc-small-stamp" disabled={pending || tooLong || !question.trim()}>Ask</button>
+          <button type="submit" className="hc-small-stamp" disabled={tooLong || !question.trim()} aria-disabled={pending || undefined}>Ask</button>
         </form>
 
         <div className="hc-verbs">
-          <button type="button" className="hc-small-stamp" aria-expanded={picker === "present"} disabled={pending} onClick={() => setPicker(picker === "present" ? null : "present")}>
+          <button type="button" className="hc-small-stamp" aria-expanded={picker === "present"} aria-disabled={pending || undefined} onClick={(e) => togglePicker("present", e.currentTarget)}>
             Present evidence
           </button>
-          <button type="button" className="hc-small-stamp" aria-expanded={picker === "confront"} disabled={pending} onClick={() => setPicker(picker === "confront" ? null : "confront")}>
+          <button type="button" className="hc-small-stamp" aria-expanded={picker === "confront"} aria-disabled={pending || undefined} onClick={(e) => togglePicker("confront", e.currentTarget)}>
             Confront a claim
           </button>
           <span className="hc-pencil">10 min each</span>

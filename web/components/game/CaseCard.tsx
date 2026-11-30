@@ -5,11 +5,13 @@ import { Download, RotateCcw } from "lucide-react";
 import type { CasePublic, PlayView } from "@/lib/game-types";
 import { saveCardImage, type CardStats } from "./cardImage";
 import { clockText, eveningUsed } from "./clock";
+import { isStageDirection } from "./transcript";
 
 /** The end of a case: the record of how it went, and the truth of what happened that night. */
 export function CaseCard({ kase, view, onNewCase }: { kase: CasePublic; view: PlayView; onNewCase: () => Promise<void> | void }) {
   const card = useRef<HTMLElement>(null);
   const [starting, setStarting] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const culprit = kase.residents.find((r) => r.id === view.truth?.culprit);
   const timeline = (view.truth?.timeline ?? "").split("\n").filter(Boolean).map((line) => {
     const m = line.match(/^(\d{2}:\d{2})\s+(.*)$/);
@@ -21,7 +23,7 @@ export function CaseCard({ kase, view, onNewCase }: { kase: CasePublic; view: Pl
     rows: [
       ["Clock used", eveningUsed(view.clock)],
       ["Clues found", String(view.found.length)],
-      ["Questions asked", String(Object.values(view.transcript).flat().filter((l) => l?.from === "you").length)],
+      ["Questions asked", String(Object.values(view.transcript).flat().filter((l) => l?.from === "you" && !isStageDirection(l)).length)],
       ["Wrong charges", String(view.accusations.filter((a) => a.result === "wrong").length)],
     ],
     closedAt: clockText(view.clock),
@@ -44,13 +46,21 @@ export function CaseCard({ kase, view, onNewCase }: { kase: CasePublic; view: Pl
         </dl>
         {culprit && <p className="hc-file-culprit"><span>Culprit</span><strong>{culprit.name}</strong></p>}
         <div className="hc-file-actions">
-          <button type="button" className="hc-plain-button" onClick={() => card.current && void saveCardImage(stats, card.current)}>
+          <button type="button" className="hc-plain-button" onClick={() => {
+              if (!card.current) return;
+              setSaveFailed(false);
+              saveCardImage(stats, card.current).catch((e: unknown) => {
+                console.error(e);
+                setSaveFailed(true);
+              });
+            }}>
             <Download aria-hidden size={15} />Save card
           </button>
           <button type="button" className="hc-plain-button" onClick={newCase} disabled={starting}>
             <RotateCcw aria-hidden size={15} />New case
           </button>
         </div>
+        {saveFailed && <p role="status" className="hc-pencil">The card wouldn&apos;t print. Try saving it again.</p>}
       </article>
 
       <section className="hc-truth" aria-labelledby="truth-heading">

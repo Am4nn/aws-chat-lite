@@ -56,6 +56,7 @@ describe("publicCase", () => {
     expect(pub.residents[0]).toEqual({ id: "theo", name: "Theo Bramble", location: "lantern", suggested: resident("theo").suggested });
     expect(pub.clues).toContainEqual({ id: "phone", title: "Mara's phone", kind: "message", foundAt: "clockshop" });
     expect(pub.clues.map((k) => k.id)).not.toContain("latch");
+    expect(pub.testimonyCount).toBe(2);
     for (const k of c.clues) expect(text).not.toContain(k.body);
     expect(text).not.toContain("culprit");
     expect(text).not.toContain(c.timeline);

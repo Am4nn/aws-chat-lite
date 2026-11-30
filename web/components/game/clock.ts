@@ -1,5 +1,5 @@
 /** The evening the case runs in starts at 18:00 on the town clock. */
-const EVENING_STARTS = 18 * 60;
+export const EVENING_STARTS = 18 * 60;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
