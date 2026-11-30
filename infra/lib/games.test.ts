@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { fnNamed, jwtRoutesOf, statementsOf } from "./test-templates.js";
 
-const ROUTES = ["GET /game", "POST /game/plays", "GET /game/plays/{playId}", "POST /game/plays/{playId}/actions"];
+const ROUTES = ["GET /game", "POST /game/plays", "POST /game/plays/{playId}/actions"];
 
 describe("games API", () => {
   it("one Lambda serves the game routes, behind the JWT authorizer", () => {

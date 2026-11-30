@@ -85,7 +85,6 @@ describe("matchForward (/bff/api/* → HTTP API allowlist)", () => {
     ["DELETE", ["rooms", "r", "skills", "drafts", "d1"], "/rooms/r/skills/drafts/d1"],
     ["GET", ["game"], "/game"],
     ["POST", ["game", "plays"], "/game/plays"],
-    ["GET", ["game", "plays", "p1"], "/game/plays/p1"],
     ["POST", ["game", "plays", "p1", "actions"], "/game/plays/p1/actions"],
     ["GET", ["skills", "library"], "/skills/library"],
     ["GET", ["skills", "library", "pr-review"], "/skills/library/pr-review"],
@@ -108,6 +107,7 @@ describe("matchForward (/bff/api/* → HTTP API allowlist)", () => {
   it.each([
     ["PUT", ["rooms", "r1"]],
     ["DELETE", ["rooms", "r1"]],
+    ["GET", ["game", "plays", "p1"]],
     ["GET", ["..", "health"]],
     ["GET", ["rooms", "a/b"]],
     ["GET", ["rooms", "%2e%2e"]],

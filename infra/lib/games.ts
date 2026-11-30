@@ -29,6 +29,5 @@ export function addGames(stack: CoreStack, modelKeys: secretsmanager.ISecret) {
 
   stack.route("GET", "/game", fn);
   stack.route("POST", "/game/plays", fn);
-  stack.route("GET", "/game/plays/{playId}", fn);
   stack.route("POST", "/game/plays/{playId}/actions", fn);
 }

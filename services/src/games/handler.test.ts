@@ -104,14 +104,8 @@ describe("POST /game/plays", () => {
   });
 });
 
-describe("GET /game/plays/{playId}", () => {
-  it("answers with the caller's play", async () => {
-    expect((await call({}, "GET /game/plays/{playId}")).body).toMatchObject({ playId: "p1", status: "open" });
-  });
-
-  it("another user's play: 404", async () => {
-    expect((await call({}, "GET /game/plays/{playId}", undefined, "p1", "u2")).status).toBe(404);
-  });
+it("a single play has no route of its own: GET /game answers with the latest", async () => {
+  expect(await call({}, "GET /game/plays/{playId}")).toMatchObject({ status: 404, body: { error: "No such route." } });
 });
 
 describe("POST /game/plays/{playId}/actions", () => {

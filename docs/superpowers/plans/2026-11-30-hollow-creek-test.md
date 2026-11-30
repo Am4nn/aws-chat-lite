@@ -273,7 +273,6 @@ export const GAME_POOL_MICROS = 10_000_000;
 **Routes (JWT):**
 - `GET /game` returns `{ case: CasePublic; latest: PlayView | null; open: boolean }`.
 - `POST /game/plays` returns 201 `PlayView`. It responds 409 when the pool is spent (`"Hollow Creek is closed until next month."`) or the daily limit is hit.
-- `GET /game/plays/{playId}` returns `PlayView`. It responds 404 when the play isn't the caller's.
 - `POST /game/plays/{playId}/actions` takes the body `Action` and returns `{ view: PlayView; reply?: { from: ResidentId; text: string }; effect: Omit<Effect, "speak"> }`.
 
 **Interfaces (produced, used by Task 7):**
@@ -334,7 +333,7 @@ export function toView(c: CaseFile, playId: string, s: PlayState): PlayView;
   - the function can read the model-keys secret
   - timeout is 25 s
 - [ ] **Step 2: Run** `npm -w infra test -- games runs rooms`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Return `modelKeys` from `addRuns`, add `addGames`, and add `["GET","/game"]`, `["POST","/game/plays"]`, `["GET","/game/plays/:x"]` and `["POST","/game/plays/:x/actions"]` to `ROUTES`.
+- [ ] **Step 3: Implement.** Return `modelKeys` from `addRuns`, add `addGames`, and add `["GET","/game"]`, `["POST","/game/plays"]` and `["POST","/game/plays/:x/actions"]` to `ROUTES`.
 - [ ] **Step 4: Run** `npm test` and `npm run check`. Expected: PASS, with knip and tsc clean.
 - [ ] **Step 5: Commit:** `feat(infra): games Lambda and routes`
 

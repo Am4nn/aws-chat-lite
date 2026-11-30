@@ -25,12 +25,6 @@ const CLOSED = "Hollow Creek is closed until next month.";
 export function makeHandler(repo: GameRepo) {
   const poolOpen = async (now: Date) => (await repo.poolSpent(now)) < GAME_POOL_MICROS;
 
-  async function load(userId: string, playId: string) {
-    const play = await repo.get(userId, playId);
-    if (!play) throw new NotFound("No such case.");
-    return play;
-  }
-
   /**
    * The resident's reply and what its calls cost. A reply naming something the player hasn't found is asked for once
    * more, then replaced by the resident's deflection, so a leak costs the player a question but reveals nothing.
@@ -56,7 +50,8 @@ export function makeHandler(repo: GameRepo) {
 
   async function act(userId: string, playId: string, action: Action) {
     const now = new Date();
-    const play = await load(userId, playId);
+    const play = await repo.get(userId, playId);
+    if (!play) throw new NotFound("No such case.");
     if (!(await poolOpen(now))) throw new Conflict(CLOSED);
     const { state, effect: { speak, ...effect } } = applyAction(game, play.state, action);
     let reply: { from: ResidentId; text: string } | undefined;
@@ -97,8 +92,6 @@ export function makeHandler(repo: GameRepo) {
           const state = newPlay(game);
           return json(201, toView(game, await repo.start(userId, state, now), state));
         }
-        case "GET /game/plays/{playId}":
-          return json(200, toView(game, playId, (await load(userId, playId)).state));
         case "POST /game/plays/{playId}/actions":
           return json(200, await act(userId, playId, body as Action));
         default:
