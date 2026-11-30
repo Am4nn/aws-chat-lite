@@ -293,7 +293,7 @@ Open `$out.OpsDashboardUrl`.
 - the `cl-aws-ops` dashboard: it charts 41 metrics, under the 50 a free dashboard allows, so it is free while the account has no more than 3 dashboards; a fourth costs $3;
 - logs, the table and its point-in-time recovery, CloudFront and S3: cents.
 
-So expect about $3.60 to $4.60 a month before anyone signs in ($6.60 to $7.60 if the dashboard isn't one of the free three). Lambda, API Gateway, DynamoDB requests and the models cost only when used.
+So expect about $3.70 to $4.70 a month before anyone signs in ($6.70 to $7.70 if the dashboard isn't one of the free three). Lambda, API Gateway, DynamoDB requests and the models cost only when used.
 
 The next day, check Billing.
 
