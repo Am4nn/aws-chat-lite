@@ -51,8 +51,11 @@ export type CaseFile = {
   culprit: ResidentId;
   /** Any one complete set of deductions proves the culprit. */
   proofSets: DeductionId[][];
-  /** Words a resident's reply may not contain until the player has found the clue that reveals them. */
-  hidden: { phrase: string; safeAfter: ClueId }[];
+  /**
+   * Whole words a resident's reply may not contain until the player has found the clue that reveals them, or, with no
+   * clue, until the player holds a proof of the culprit.
+   */
+  hidden: { phrase: string; safeAfter?: ClueId }[];
 };
 
 /** Every problem that makes the case broken or unsolvable; empty means a player can prove the culprit and clear everyone else. */
@@ -79,7 +82,7 @@ export function validateCase(c: CaseFile): string[] {
     }
   }
   for (const link of c.links) link.clues.forEach((id) => knownClue(`link ${link.id}`, id));
-  for (const h of c.hidden) knownClue(`hidden "${h.phrase}"`, h.safeAfter);
+  for (const h of c.hidden) if (h.safeAfter) knownClue(`hidden "${h.phrase}"`, h.safeAfter);
 
   const reachable = reachableClues(c);
   for (const clue of c.clues) if (!reachable.has(clue.id)) errors.push(`clue ${clue.id} can't be found`);

@@ -196,8 +196,10 @@ export const tuesdayTakings: CaseFile = {
   proofSets: [["d-pell-lied", "d-banding"]],
   hidden: [
     { phrase: "brazier", safeAfter: "wrappers" },
-    { phrase: "burn", safeAfter: "wrappers" },
+    ...["burn", "burned", "burnt", "burning"].map((phrase) => ({ phrase, safeAfter: "wrappers" })),
     { phrase: "on the latch", safeAfter: "latch" },
     { phrase: "debt", safeAfter: "ledger" },
+    // Where Pell hid the coins: no clue reveals it, so only the culprit could say it.
+    ...["cocoa tin", "floorboard", "floorboards", "watch hut"].map((phrase) => ({ phrase })),
   ],
 };

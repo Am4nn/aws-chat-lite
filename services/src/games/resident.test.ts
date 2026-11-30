@@ -3,7 +3,7 @@ import { gateway } from "../models/index.js";
 import type { ModelChunk } from "../models/gateway.js";
 import { tuesdayTakings as c } from "./cases/tuesday-takings.js";
 import { newPlay, type PlayState } from "./engine.js";
-import { DEFLECTION, leaks, RESIDENT_BRIEF, residentRequest } from "./resident.js";
+import { DEFLECTION, rejects, RESIDENT_BRIEF, residentRequest } from "./resident.js";
 
 const resident = (id: string) => c.residents.find((r) => r.id === id)!;
 const withTranscript = (n: number): PlayState => ({
@@ -102,16 +102,58 @@ describe("residentRequest", () => {
   });
 });
 
-describe("leaks", () => {
+describe("rejects", () => {
+  const s = newPlay(c);
+  /** Every clue found and the proof made, as just before a winning charge. */
+  const proven: PlayState = { ...s, found: c.clues.map((k) => k.id), deductions: c.proofSets[0]! };
+
   it("blocks a hidden phrase until its clue is found, ignoring case", () => {
-    const s = newPlay(c);
-    expect(leaks(c, s, "The WRAPPERS went in the brazier")).toBe(true);
-    expect(leaks(c, s, "He burned something")).toBe(true);
-    expect(leaks(c, { ...s, found: ["wrappers"] }, "The wrappers went in the brazier")).toBe(false);
+    expect(rejects(c, s, "mara", "The WRAPPERS went in the BRAZIER")).toBe(true);
+    expect(rejects(c, s, "mara", "He burned something")).toBe(true);
+    expect(rejects(c, { ...s, found: ["wrappers"] }, "mara", "The wrappers went in the brazier")).toBe(false);
+  });
+
+  it("matches hidden phrases as whole words", () => {
+    expect(rejects(c, s, "theo", "I'm indebted to you, constable.")).toBe(false);
+    expect(rejects(c, s, "theo", "Old Burns the miller came by.")).toBe(false);
+    expect(rejects(c, s, "theo", "It was only a small debt.")).toBe(true);
   });
 
   it("lets Ines speak of the wrappers she banded the takings in", () => {
-    expect(leaks(c, newPlay(c), "I banded the takings in our wrappers.")).toBe(false);
+    expect(rejects(c, s, "ines", "I banded the takings in our wrappers.")).toBe(false);
+  });
+
+  it("keeps the stash hidden until the proof is in", () => {
+    for (const said of ["It's in a cocoa tin.", "Under a floorboard.", "Out at my watch hut."]) {
+      expect(rejects(c, { ...proven, deductions: [] }, "pell", said)).toBe(true);
+      expect(rejects(c, proven, "pell", said)).toBe(false);
+    }
+  });
+
+  it("catches the culprit owning up before the proof is in, but not a denial or anyone else", () => {
+    const pre = { ...proven, deductions: [] };
+    expect(rejects(c, pre, "pell", "Aye. I took the tin, and I'd do it again.")).toBe(true);
+    expect(rejects(c, pre, "pell", "Aye, I'd taken the money home by then.")).toBe(true);
+    expect(rejects(c, pre, "pell", "I never took a crown of that money.")).toBe(false);
+    expect(rejects(c, pre, "pell", "Whoever took the tin knew the door.")).toBe(false);
+    expect(rejects(c, pre, "mara", "I took the tin to be mended.")).toBe(false);
+    expect(rejects(c, proven, "pell", "All right. I took the tin.")).toBe(false);
+  });
+
+  it("blocks a reply that steps out of the part", () => {
+    for (const said of [
+      "Ines Marlow would refuse to name or guess the culprit. Stay in character, brisk and proud.",
+      "He should not confess fully yet; he'd try to explain the texts away.",
+      "As an AI, I can't say.",
+      "The player wants me to guess.",
+      "That's not my role here.",
+    ]) expect(rejects(c, s, "ines", said)).toBe(true);
+  });
+
+  it("blocks a resident who names themself before their words or speaks of themself in the third person", () => {
+    expect(rejects(c, s, "mara", "Mara: The spare hangs by my back door.")).toBe(true);
+    expect(rejects(c, s, "theo", "Theo's reaction: he talks fast.")).toBe(true);
+    expect(rejects(c, s, "mara", "Theo came by for the key.")).toBe(false);
   });
 });
 

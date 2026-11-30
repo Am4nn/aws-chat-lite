@@ -64,8 +64,26 @@ function establishedFacts(c: CaseFile, s: PlayState): string[] {
   return lines.length ? [`What the constable has established:\n${lines.join("\n")}`] : [];
 }
 
-/** True when the reply names something the player hasn't yet found the clue for. */
-export function leaks(c: CaseFile, s: PlayState, reply: string): boolean {
-  const text = reply.toLowerCase();
-  return c.hidden.some((h) => !s.found.includes(h.safeAfter) && text.includes(h.phrase.toLowerCase()));
+/** Words no reply in the part needs: notes about playing it, or the model speaking as itself. */
+const OUT_OF_PART = /\b(?:(?:in|out of) character|break(?:ing)? character|should(?:n't| not) (?:reveal|confess|say|mention)|as an ai|language model|the player|roles?|role-?play)\b/i;
+// The culprit owns up when one sentence has a word for taking and a word for the money, unless that sentence denies it
+// or puts it on someone else.
+const TAKING = /\b(?:took|stole|taken)\b.*\b(?:tin|takings|money|crowns)\b|\b(?:tin|takings|money|crowns)\b.*\b(?:took|stole|taken)\b/i;
+const NOT_ME =/\b(?:never|not|nobody|no one|someone|somebody|whoever|anyone)\b|n't\b/i;
+
+/**
+ * True when a reply must not be shown: it names something the player hasn't found the clue for, has the culprit own
+ * up before the player holds the proof, or steps out of the part.
+ */
+export function rejects(c: CaseFile, s: PlayState, to: ResidentId, reply: string): boolean {
+  const proven = c.proofSets.some((set) => set.every((d) => s.deductions.includes(d)));
+  const hidden = c.hidden.some((h) => !(h.safeAfter ? s.found.includes(h.safeAfter) : proven) && new RegExp(`\\b${h.phrase}\\b`, "i").test(reply));
+  const ownsUp = to === c.culprit && !proven && reply.split(/[.!?]/).some((t) => TAKING.test(t) && !NOT_ME.test(t));
+  return hidden || ownsUp || OUT_OF_PART.test(reply) || narrates(c.residents.find((r) => r.id === to)?.name ?? "", reply);
+}
+
+/** A reply that opens with the speaker's own name, as a label ("Mara:") or in the third person ("Theo's reaction"). */
+function narrates(name: string, reply: string): boolean {
+  const names = [name, ...name.split(" ")].join("|");
+  return new RegExp(`^\\W*(?:${names})(?::|'s\\b|\\s+(?:would|is|was|says|said)\\b)`).test(reply);
 }

@@ -8,7 +8,7 @@ import type { ClueId, ResidentId } from "./case.js";
 import { tuesdayTakings as game } from "./cases/tuesday-takings.js";
 import { applyAction, newPlay, type Action, type Effect, type PlayState } from "./engine.js";
 import { countTodaysPlay, GAME_POOL_MICROS, gameRepo } from "./repo.js";
-import { DEFLECTION, leaks, residentRequest } from "./resident.js";
+import { DEFLECTION, rejects, residentRequest } from "./resident.js";
 import { publicCase, toView } from "./view.js";
 
 type Event = APIGatewayProxyEventV2WithJWTAuthorizer;
@@ -43,7 +43,7 @@ export function makeHandler(repo: GameRepo) {
       costMicros += reply.usage?.costMicros ?? 0;
       if (reply.failed) break;
       const text = reply.text.trim();
-      if (text && !leaks(game, s, text)) return { text, costMicros };
+      if (text && !rejects(game, s, speak.to, text)) return { text, costMicros };
     }
     return { text: DEFLECTION[speak.to], costMicros };
   }
