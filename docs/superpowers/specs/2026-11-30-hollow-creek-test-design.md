@@ -43,7 +43,7 @@ This first build is a **test**: one hand-written case, to learn whether the core
   - Each question to a resident costs 10 minutes. That includes suggested questions, typed questions, Present and Confront, so the evening holds 36 at most. Examining a piece of evidence costs 5 minutes and makes no model call.
   - A wrong accusation costs 2 hours, and the accused resident turns cold for the rest of the case.
   - At midnight the case closes and the truth is revealed.
-- **The aha moment:** linking two clues that really connect makes the notebook write the deduction line by line, with a pen sound and the 3-minute gap appearing. Linking two clues that don't connect gets a quiet "doesn't add up" note and costs nothing.
+- **The aha moment:** linking two clues that really connect makes the notebook write the deduction line by line, with a pen sound and the 3-minute gap appearing. Linking two clues that don't connect gets a quiet "doesn't add up" note and costs 5 minutes, so that trying every pair isn't a strategy (free links were brute-forced in the AI playtest).
 - **Case card at the end:** time on the clock, clues found, questions asked, wrong accusations and the verdict. It's shareable as an image, like a Wordle result.
 - **Telemetry for the gate:** each playthrough records:
   - start and finish

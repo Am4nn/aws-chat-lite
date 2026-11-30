@@ -32,7 +32,11 @@ export type Resident = {
   clearedBy?: DeductionId;
 };
 
-export type Link = { id: DeductionId; clues: [ClueId, ClueId]; text: string };
+/** `hint`: what an unproven charge missing this deduction is told, pointing in-world at the strand still loose. */
+export type Link = { id: DeductionId; clues: [ClueId, ClueId]; text: string; hint?: string };
+
+/** A deduction as the notebook writes it, which the player may see: the hint is for unproven charges only. */
+export const asWritten = ({ id, clues, text }: Link) => ({ id, clues, text });
 
 export type CaseFile = {
   id: string;

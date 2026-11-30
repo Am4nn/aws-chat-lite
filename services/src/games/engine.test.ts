@@ -10,9 +10,11 @@ const examine = (clue: string): Action => ({ kind: "examine", clue });
 const ask = (to: ResidentId, text = "Where were you last night?"): Action => ({ kind: "ask", to, text });
 const breakTheosLie: Action[] = [ask("theo"), examine("phone"), { kind: "confront", to: "theo", claim: "theo-bed", clue: "phone" }];
 const breakPellsLie: Action[] = [...breakTheosLie, ask("pell"), { kind: "confront", to: "pell", claim: "pell-locked", clue: "latch" }];
-/** Every action needed to link the two deductions that prove Old Pell took the tin. */
+/** Every action needed to link the two deductions that prove Old Pell took the tin, and Theo's debt besides. */
 const fullProof: Action[] = [
   ...breakPellsLie,
+  examine("ledger"),
+  { kind: "link", a: "phone", b: "ledger" },
   examine("roundbook"),
   { kind: "link", a: "roundbook", b: "latch" },
   { kind: "present", to: "ines", clue: "wrappers" },
@@ -102,10 +104,7 @@ describe("confront", () => {
   });
 
   it("a resident holding a grudge still concedes a broken lie", () => {
-    const grudge = play(ask("theo"), examine("phone"), examine("ledger"), { kind: "link", a: "phone", b: "ledger" }, {
-      kind: "accuse", who: "theo", deductions: ["d-debt"],
-    });
-    expect(grudge.cold).toEqual(["theo"]);
+    const grudge: PlayState = { ...play(...breakTheosLie.slice(0, 2)), cold: ["theo"] };
     const { state, effect } = last(grudge, breakTheosLie[2]!);
     expect(effect.speak).toEqual({ to: "theo", instruction: "concede" });
     expect(state.found).toContain("latch");
@@ -138,11 +137,11 @@ describe("link", () => {
     expect(state.clock).toBe(s.clock);
   });
 
-  it("two clues that don't connect cost nothing", () => {
+  it("two clues that don't connect cost 5 minutes", () => {
     const s = play(examine("phone"), examine("hook"));
     const { state, effect } = last(s, { kind: "link", a: "phone", b: "hook" });
     expect(effect.note).toBe("doesn't add up");
-    expect(state.clock).toBe(s.clock);
+    expect(state.clock).toBe(s.clock + 5);
     expect(state.deductions).toEqual([]);
   });
 
@@ -162,25 +161,29 @@ describe("accuse", () => {
     expect(state.clock).toBe(proven.clock);
   });
 
-  it("Old Pell without enough proof costs an hour and no grudge", () => {
-    const { state } = last(proven, { kind: "accuse", who: "pell", deductions: ["d-pell-lied"] });
+  it("Old Pell without enough proof costs an hour and no grudge, and hints at the missing strand", () => {
+    const { state, effect } = last(proven, { kind: "accuse", who: "pell", deductions: ["d-pell-lied", "d-debt"] });
     expect(state.accusations.at(-1)?.result).toBe("unproven");
+    expect(effect.note).toBe(c.links.find((l) => l.id === "d-banding")!.hint);
+    expect(effect.note).toBeTruthy();
     expect(state.clock).toBe(proven.clock + 60);
     expect(state.cold).toEqual([]);
     expect(state.status).toBe("open");
   });
 
   it("the wrong resident costs two hours and turns them cold", () => {
-    const { state } = last(proven, { kind: "accuse", who: "theo", deductions: ["d-pell-lied"] });
+    const { state, effect } = last(proven, { kind: "accuse", who: "theo", deductions: ["d-pell-lied", "d-debt"] });
     expect(state.accusations.at(-1)?.result).toBe("wrong");
+    expect(effect.note).toBeUndefined();
     expect(state.clock).toBe(proven.clock + 120);
     expect(state.cold).toEqual(["theo"]);
     expect(last(state, ask("theo")).effect.speak).toEqual({ to: "theo", instruction: "cold" });
   });
 
-  it("needs deductions from the notebook", () => {
+  it("needs two or three deductions, all from the notebook", () => {
     expect(() => last(proven, { kind: "accuse", who: "pell", deductions: [] })).toThrow(ValidationError);
-    expect(() => last(proven, { kind: "accuse", who: "pell", deductions: ["d-debt"] })).toThrow(ValidationError);
+    expect(() => last(proven, { kind: "accuse", who: "pell", deductions: ["d-pell-lied"] })).toThrow(ValidationError);
+    expect(() => last(proven, { kind: "accuse", who: "pell", deductions: ["d-pell-lied", "d-open"] })).toThrow(ValidationError);
   });
 });
 
@@ -202,10 +205,10 @@ describe("clock", () => {
 
   it("an accusation that runs past midnight is still recorded before the case closes", () => {
     const late = { ...play(...fullProof), clock: 1400 };
-    const wrong = last(late, { kind: "accuse", who: "theo", deductions: ["d-pell-lied"] }).state;
-    expect(wrong.accusations).toEqual([{ who: "theo", deductions: ["d-pell-lied"], result: "wrong" }]);
+    const wrong = last(late, { kind: "accuse", who: "theo", deductions: ["d-pell-lied", "d-debt"] }).state;
+    expect(wrong.accusations).toEqual([{ who: "theo", deductions: ["d-pell-lied", "d-debt"], result: "wrong" }]);
     expect(wrong).toMatchObject({ clock: 1440, status: "closed" });
-    const unproven = last(late, { kind: "accuse", who: "pell", deductions: ["d-banding"] }).state;
+    const unproven = last(late, { kind: "accuse", who: "pell", deductions: ["d-banding", "d-debt"] }).state;
     expect(unproven.accusations.at(-1)?.result).toBe("unproven");
     expect(unproven).toMatchObject({ clock: 1440, status: "closed" });
   });

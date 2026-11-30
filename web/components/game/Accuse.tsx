@@ -30,7 +30,7 @@ export function Accuse({ kase, view, act }: { kase: CasePublic; view: PlayView; 
     setBusy(false);
     const result = r?.view.accusations.at(-1)?.result;
     if (result === "wrong" || result === "unproven") {
-      setVerdict(VERDICT[result](suspect.name));
+      setVerdict([VERDICT[result](suspect.name), r?.effect.note].filter(Boolean).join(" "));
       setWho(null);
       setGrounds([]);
     }

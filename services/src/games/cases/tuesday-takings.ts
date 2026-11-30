@@ -180,11 +180,13 @@ export const tuesdayTakings: CaseFile = {
       id: "d-pell-lied",
       clues: ["roundbook", "latch"],
       text: 'Pell ticked the post office "locked" at 22:45, but Theo left it on the latch at 22:35 and Pell has no key. Pell stood at an open door and wrote that it was shut.',
+      hint: "His round book says the post office was locked, and nothing you hold says otherwise.",
     },
     {
       id: "d-banding",
       clues: ["wrappers", "banding"],
       text: "Ines banded the takings in Hollow Creek Post paper, and those bands are half-burned in Pell's brazier. The money went through Pell's hands.",
+      hint: "Nothing ties the money itself to him yet.",
     },
   ],
   culprit: "pell",

@@ -24,4 +24,15 @@ describe("Accuse", () => {
     fireEvent.click(confirm());
     expect(act).toHaveBeenCalledWith({ kind: "accuse", who: "pell", deductions: ["d1", "d2"] });
   });
+
+  it("an unproven charge says which strand is still loose", async () => {
+    const charged = { ...view, accusations: [{ who: "pell" as const, deductions: ["d1", "d2"], result: "unproven" as const }] };
+    const act = vi.fn(async () => ({ view: charged, effect: { note: "Nothing ties the money to him yet." } }));
+    render(<Accuse kase={kase} view={view} act={act} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Old Pell/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /First line/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Second line/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Charge/ }));
+    expect((await screen.findByRole("status")).textContent).toBe("Not enough proof to hold Old Pell. One hour lost. Nothing ties the money to him yet.");
+  });
 });

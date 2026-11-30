@@ -29,6 +29,12 @@ describe("toView", () => {
     for (const fact of c.residents.flatMap((r) => r.knows)) expect(text).not.toContain(fact);
   });
 
+  it("a deduction shows as the notebook writes it, without the hint for unproven charges", () => {
+    const { deductions } = toView(c, "p1", { ...open(), deductions: ["d-pell-lied"] });
+    const { id, clues, text } = c.links.find((l) => l.id === "d-pell-lied")!;
+    expect(deductions).toEqual([{ id, clues, text }]);
+  });
+
   it("claims are those of residents talked to, text and id only", () => {
     const { claims } = toView(c, "p1", open());
     expect(claims).toEqual({ mara: resident("mara").claims.map(({ id, text }) => ({ id, text })) });

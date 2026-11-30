@@ -1,13 +1,16 @@
 import { ValidationError } from "../lib/errors.js";
-import type { CaseFile, Clue, ClueId, DeductionId, Link, ResidentId, Unlock } from "./case.js";
+import { asWritten, type CaseFile, type Clue, type ClueId, type DeductionId, type ResidentId, type Unlock } from "./case.js";
 
 const EVENING_STARTS = 18 * 60;
 const MIDNIGHT = 24 * 60;
 const EXAMINE_MINUTES = 5;
+// A wrong link costs time so that trying every pair isn't a strategy.
+const MISSED_LINK_MINUTES = 5;
 const QUESTION_MINUTES = 10;
 const UNPROVEN_MINUTES = 60;
 const WRONG_MINUTES = 120;
 const MAX_TEXT = 200;
+const MIN_ATTACHED = 2;
 const MAX_ATTACHED = 3;
 const CLOSED_AT_MIDNIGHT = "Midnight. The case is closed.";
 
@@ -37,7 +40,7 @@ export type Action =
 /** What the action did beyond the new state. `speak` asks for one in-character reply; the model never changes state. */
 export type Effect = {
   speak?: { to: ResidentId; instruction?: "concede" | "deny" | "cold" };
-  deduction?: Link;
+  deduction?: ReturnType<typeof asWritten>;
   unlocked?: ClueId[];
   note?: string;
 };
@@ -130,24 +133,27 @@ function link(c: CaseFile, s: PlayState, a: ClueId, b: ClueId): Outcome {
   if (a === b) throw new ValidationError("Pick two different clues.");
   foundClue(c, s, a);
   foundClue(c, s, b);
-  const deduction = c.links.find((l) => l.clues.includes(a) && l.clues.includes(b));
-  if (!deduction) return { minutes: 0, effect: { note: "doesn't add up" } };
-  if (!s.deductions.includes(deduction.id)) s.deductions.push(deduction.id);
-  return { minutes: 0, effect: { deduction } };
+  const made = c.links.find((l) => l.clues.includes(a) && l.clues.includes(b));
+  if (!made) return { minutes: MISSED_LINK_MINUTES, effect: { note: "doesn't add up" } };
+  if (!s.deductions.includes(made.id)) s.deductions.push(made.id);
+  return { minutes: 0, effect: { deduction: asWritten(made) } };
 }
 
 function accuse(c: CaseFile, s: PlayState, who: ResidentId, attached: unknown): Outcome {
   residentOf(c, who);
   const deductions = Array.isArray(attached) ? [...new Set<DeductionId>(attached)] : [];
-  if (deductions.length === 0) throw new ValidationError("Attach a deduction from your notebook.");
-  if (deductions.length > MAX_ATTACHED) throw new ValidationError(`Attach at most ${MAX_ATTACHED} deductions.`);
+  if (deductions.length < MIN_ATTACHED || deductions.length > MAX_ATTACHED) {
+    throw new ValidationError(`Attach ${MIN_ATTACHED} or ${MAX_ATTACHED} deductions from your notebook.`);
+  }
   if (!deductions.every((d) => s.deductions.includes(d))) throw new ValidationError("That deduction isn't in your notebook.");
   const proven = c.proofSets.some((set) => set.every((d) => deductions.includes(d)));
   const result = who !== c.culprit ? "wrong" : proven ? "solved" : "unproven";
   s.accusations.push({ who, deductions, result });
   if (result === "solved") s.status = "solved";
   if (result === "wrong" && !s.cold.includes(who)) s.cold.push(who);
-  return { minutes: { solved: 0, unproven: UNPROVEN_MINUTES, wrong: WRONG_MINUTES }[result], effect: {} };
+  const missing = c.proofSets.flat().find((d) => !deductions.includes(d));
+  const hint = result === "unproven" ? c.links.find((l) => l.id === missing)?.hint : undefined;
+  return { minutes: { solved: 0, unproven: UNPROVEN_MINUTES, wrong: WRONG_MINUTES }[result], effect: hint ? { note: hint } : {} };
 }
 
 /** Records the player's line and asks the resident for one reply. */

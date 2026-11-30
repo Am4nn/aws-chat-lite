@@ -21,7 +21,7 @@ export function CaseFolder({ kase, open, onStart }: { kase: CasePublic; open: bo
         <p className="hc-folder-intro">{kase.intro}</p>
         <ul className="hc-folder-rules">
           <li>The evening runs from 18:00 to midnight on the town clock.</li>
-          <li>A question costs ten minutes. Examining something costs five.</li>
+          <li>A question costs ten minutes. Examining something, or a link that doesn&apos;t add up, costs five.</li>
           <li>Link evidence on your desk, then charge the culprit with your deductions.</li>
         </ul>
         {open ? (

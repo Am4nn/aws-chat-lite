@@ -1,4 +1,4 @@
-import type { CaseFile, Clue, Link, LocationId, ResidentId } from "./case.js";
+import { asWritten, type CaseFile, type Clue, type LocationId, type ResidentId } from "./case.js";
 import type { PlayState } from "./engine.js";
 
 /** The case as the town shows it before any play: places, people and the things lying about to examine. */
@@ -19,7 +19,7 @@ type PlayView = {
   clock: number;
   status: PlayState["status"];
   found: Clue[];
-  deductions: Link[];
+  deductions: ReturnType<typeof asWritten>[];
   broken: string[];
   cold: ResidentId[];
   /** Every claim of each resident the player has talked to; which are lies is the player's to work out. */
@@ -44,7 +44,7 @@ export function toView(c: CaseFile, playId: string, s: PlayState): PlayView {
   return {
     playId, clock: s.clock, status: s.status,
     found: s.found.map((id) => c.clues.find((k) => k.id === id)!),
-    deductions: s.deductions.map((id) => c.links.find((l) => l.id === id)!),
+    deductions: s.deductions.map((id) => asWritten(c.links.find((l) => l.id === id)!)),
     broken: s.broken, cold: s.cold,
     claims: Object.fromEntries(talkedTo.map((r) => [r.id, r.claims.map(({ id, text }) => ({ id, text }))])),
     transcript: s.transcript, accusations: s.accusations,
