@@ -14,6 +14,7 @@
     "mcp-test-local": "tsx src/mcp-test-local.ts",
     "schedule-fire": "tsx src/fire-schedule.ts",
     "backfill-agent-names": "tsx src/backfill-agent-names.ts",
+    "game-report": "tsx src/game-report.ts",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
