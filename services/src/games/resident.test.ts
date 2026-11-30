@@ -56,6 +56,10 @@ describe("residentRequest", () => {
     for (const to of ["ines", "mara"] as const) expect(residentRequest(c, newPlay(c), { to }).system).toMatch(/no postmaster/i);
   });
 
+  it("Ines and Mara can repeat anything they know without the guard refusing it", () => {
+    for (const to of ["ines", "mara"] as const) for (const fact of resident(to).knows) expect(rejects(c, newPlay(c), to, fact)).toBe(false);
+  });
+
   it("Ines keeps the banding back until she has been shown the drawer or the wrappers", () => {
     const before = residentRequest(c, newPlay(c), { to: "ines" }).system;
     expect(before).toContain("42 crowns");

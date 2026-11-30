@@ -77,7 +77,7 @@ export const tuesdayTakings: CaseFile = {
         "On Tuesday at 19:30 you counted the day's takings, 42 crowns, and put them in the tin in the counter drawer.",
         "You locked the front door at 19:30 and spent the evening at home with your sister. The drawer has no lock of its own; the front door is the lock.",
         "Only two keys open the post office: yours, which never leaves your ring, and the spare at Mara's clock shop. There is no postmaster: you run the post office alone.",
-        "Nothing from the post office is ever thrown out, burned or given away. Every scrap stays in the office.",
+        "Nothing from the post office is ever thrown out, given away or put on a fire. Every scrap stays in the office.",
         "At eight this morning the drawer was shut, with no marks on it, and the tin was gone.",
         'Someone rubbed out the last line on Tuesday\'s page of the parcel ledger and wrote "no entries" over it. It isn\'t your hand, and you can\'t remember which small account was on that line.',
       ],
