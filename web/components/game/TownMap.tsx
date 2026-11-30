@@ -1,4 +1,6 @@
-import type { CSSProperties } from "react";
+"use client";
+
+import { useEffect, useRef, type CSSProperties } from "react";
 import type { CasePublic, LocationId, PlayView } from "@/lib/game-types";
 
 /** Where each place stands on the street render, in percent of the image (1600 x 900). */
@@ -25,8 +27,14 @@ function WallClock({ minutes }: { minutes: number }) {
 }
 
 export function TownMap({ kase, view, onVisit }: { kase: CasePublic; view: PlayView; onVisit: (place: LocationId) => void }) {
+  const street = useRef<HTMLDivElement>(null);
+  // On a phone the street is wider than the screen; open it on the middle of the high street, not its far end.
+  useEffect(() => {
+    const el = street.current;
+    if (el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+  }, []);
   return (
-    <div className="hc-street-scroll">
+    <div ref={street} className="hc-street-scroll">
       <div className="hc-street">
         <img src="/game-art/street-map.webp" alt="Hollow Creek's high street at night" className="hc-street-art" width={1600} height={900} />
         <WallClock minutes={view.clock} />

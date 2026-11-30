@@ -34,7 +34,7 @@ export function Notebook({ kase, view, deductions, writing, note, onAccuse }: {
             const animate = d.id === writing;
             return (
               <li key={d.id}>
-                <p><Reveal text={d.text} wordMs={WORD_MS} pen={animate} /></p>
+                <p>{animate ? <Reveal text={d.text} wordMs={WORD_MS} pen /> : d.text}</p>
                 {span && (
                   <p className="hc-pad-gap" style={animate ? { animationDelay: `${d.text.split(" ").length * WORD_MS}ms` } : undefined} data-new={animate || undefined}>
                     {span.from} → {span.to} · {span.minutes} min

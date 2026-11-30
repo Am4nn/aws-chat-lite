@@ -40,6 +40,12 @@ describe("Desk", () => {
     expect(await screen.findByText("doesn't add up")).toBeTruthy();
   });
 
+  it("writes out only a new deduction; ones already in the notebook are plain text", () => {
+    const old = deduction("d0", "An older line of reasoning.");
+    render(<Desk kase={kase} view={{ ...view, deductions: [old] }} act={vi.fn()} onAccuse={() => {}} />);
+    expect(screen.getByText(old.text).className).not.toContain("sr-only");
+  });
+
   it("keeps an outline in the tray for every clue still to examine", () => {
     render(<Desk kase={kase} view={view} act={vi.fn()} onAccuse={() => {}} />);
     expect(screen.getByRole("listitem", { name: /The drawer, not examined/ })).toBeTruthy();

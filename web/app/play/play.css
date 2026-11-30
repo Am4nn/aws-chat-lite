@@ -492,6 +492,7 @@ html:has(.hc-root) { scrollbar-gutter: auto; }
   .hc-board-fit, .hc-board { position: static; width: auto; height: auto; transform: none; }
   .hc-board { display: flex; flex-direction: column; align-items: center; gap: 28px; }
   .hc-bag { position: relative; left: auto; top: auto; max-width: 100%; }
+  .hc-bag-body { max-width: calc(100vw - 40px); }
   .hc-tray, .hc-card, .hc-pad { position: relative; left: auto; top: auto; width: 100%; max-width: 420px; }
   .hc-tray ol { grid-template-columns: repeat(2, 1fr); }
   .hc-card { height: auto; min-height: 140px; }
