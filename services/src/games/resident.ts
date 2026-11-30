@@ -17,12 +17,41 @@ const INSTRUCTIONS = {
 };
 
 /** What a resident says when the guard blocks a reply, so a leak costs the player a turn but never reveals anything. */
-export const DEFLECTION: Record<ResidentId, string> = {
-  theo: "Ha, you know, I'd rather talk about anything else. Have you seen the weather? Dreadful for the darts league.",
-  mara: "I've said what I know. Ask me something else.",
-  ines: "I'd rather not guess at that, constable. Ask me what I saw myself.",
-  pell: "That's not for me to say. Thirty years on the round, I keep to what I saw.",
+export const DEFLECTIONS: Record<ResidentId, string[]> = {
+  theo: [
+    "Ha, you know, I'd rather talk about anything else. Have you seen the weather? Dreadful for the darts league.",
+    "Couldn't tell you, constable. Here, let me top you up, on the house.",
+    "Oh, I wouldn't know about that. Ask me about the darts, I know everything about the darts.",
+  ],
+  mara: ["I've said what I know. Ask me something else.", "I only know what I saw, constable, and that isn't it.", "Ask me a plainer question."],
+  ines: [
+    "I'd rather not guess at that, constable. Ask me what I saw myself.",
+    "I keep to facts in this office. Ask me one I can answer.",
+    "That's not something I'll speculate on.",
+  ],
+  pell: [
+    "That's not for me to say. Thirty years on the round, I keep to what I saw.",
+    "I walk the round. I don't gossip.",
+    "Ask me about the round, constable. That I can tell you.",
+  ],
 };
+
+/** What a resident says when a concession can't be voiced: the claim is broken, so they own up to that much. */
+export const CONCEDE_FALLBACK = "All right. That wasn't true, and I won't pretend it was.";
+
+/**
+ * The line a resident falls back on when no reply can be shown. The deflections take turns by how long the talk has
+ * run, and never repeat the reply just given.
+ */
+export function fallbackLine(s: PlayState, speak: NonNullable<Effect["speak"]>): string {
+  if (speak.instruction === "concede") return CONCEDE_FALLBACK;
+  const lines = DEFLECTIONS[speak.to];
+  const said = s.transcript[speak.to] ?? [];
+  const last = said.filter((l) => l.from === "them").at(-1)?.text;
+  const turn = Math.floor(said.length / 2);
+  const line = lines[turn % lines.length]!;
+  return line === last ? lines[(turn + 1) % lines.length]! : line;
+}
 
 const MODEL = "claude-haiku-5-5";
 const MAX_EXCHANGES = 6;

@@ -6,7 +6,7 @@ import { models } from "../runs/steps.js";
 import { tuesdayTakings as c } from "./cases/tuesday-takings.js";
 import { newPlay, type PlayState } from "./engine.js";
 import { gameRepo, GAME_POOL_MICROS } from "./repo.js";
-import { DEFLECTION } from "./resident.js";
+import { CONCEDE_FALLBACK, DEFLECTIONS } from "./resident.js";
 import { makeHandler } from "./handler.js";
 
 Object.assign(process.env, { TABLE_NAME: "t", AWS_REGION: "us-east-1", MODEL_GATEWAY: "fake" });
@@ -61,12 +61,17 @@ const saves = (spy: ReturnType<typeof fakeTable>) => sent(spy, UpdateCommand).fi
 const poolSpends = (spy: ReturnType<typeof fakeTable>) => sent(spy, UpdateCommand).filter((u) => u.input.Key?.pk === "GAME#budget");
 const savedState = (spy: ReturnType<typeof fakeTable>) => saves(spy)[0]!.input.ExpressionAttributeValues![":s"] as PlayState;
 
-/** The resident model answers every call with `text`, at 30 micros a call. */
-function modelSays(text: string) {
+/**
+ * The resident model answers each call in turn, the last answer repeating, at 30 micros a call: a reply, a reply cut
+ * off at the token limit, or a failure.
+ */
+function modelSays(...answers: (string | { cutOff: string } | Error)[]) {
   return vi.spyOn(models(), "stream").mockImplementation(async function* (): AsyncGenerator<ModelChunk> {
-    yield { type: "text", text };
+    const answer = answers.length > 1 ? answers.shift()! : answers[0]!;
+    if (answer instanceof Error) throw answer;
+    yield { type: "text", text: typeof answer === "string" ? answer : answer.cutOff };
     yield { type: "usage", costMicros: 30, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 };
-    yield { type: "end", stop: "end_turn" };
+    yield { type: "end", stop: typeof answer === "string" ? "end_turn" : "max_tokens" };
   });
 }
 
@@ -127,29 +132,45 @@ describe("POST /game/plays/{playId}/actions", () => {
     const stream = modelSays("Old Pell found it on the latch, I'd bet.");
     const res = await call({}, ACT, askMara);
     expect(stream).toHaveBeenCalledTimes(2);
-    expect(res.body.reply).toEqual({ from: "mara", text: DEFLECTION.mara });
+    expect(DEFLECTIONS.mara).toContain(res.body.reply.text);
+    expect(res.body.reply.from).toBe("mara");
     expect(savedState(res.send).calls).toBe(2);
     expect(saves(res.send)[0]!.input.ExpressionAttributeValues![":c"]).toBe(60);
     expect(poolSpends(res.send)[0]!.input.ExpressionAttributeValues).toEqual({ ":c": 60 });
   });
 
   it("a reply that leaks once is regenerated", async () => {
-    const replies = ["It was left on the latch.", "Ask Ines."];
-    vi.spyOn(models(), "stream").mockImplementation(async function* (): AsyncGenerator<ModelChunk> {
-      yield { type: "text", text: replies.shift()! };
-    });
+    modelSays("It was left on the latch.", "Ask Ines.");
     const res = await call({}, ACT, askMara);
     expect(res.body.reply.text).toBe("Ask Ines.");
     expect(savedState(res.send).calls).toBe(2);
   });
 
-  it("a failed model call answers with the deflection, and the question is still charged", async () => {
-    vi.spyOn(models(), "stream").mockImplementation(async function* (): AsyncGenerator<ModelChunk> {
-      throw new Error("down");
-    });
+  it("a reply cut off at the token limit is never shown: it is asked for again", async () => {
+    modelSays({ cutOff: "Well, the spare hangs by my" }, "Ask Ines.");
+    expect((await call({}, ACT, askMara)).body.reply.text).toBe("Ask Ines.");
+    modelSays({ cutOff: "Well, the spare hangs by my" });
+    expect(DEFLECTIONS.mara).toContain((await call({}, ACT, askMara)).body.reply.text);
+  });
+
+  it("a concession that can't be voiced still owns up, rather than deflecting", async () => {
+    modelSays("Theo would admit it now. Stay in character.");
+    const play = { ...newPlay(c), found: ["phone"], transcript: { theo: [{ from: "you" as const, text: "Hi" }, { from: "them" as const, text: "Evening!" }] } };
+    const res = await call({ play }, ACT, { kind: "confront", to: "theo", claim: "theo-bed", clue: "phone" });
+    expect(res.body.reply.text).toBe(CONCEDE_FALLBACK);
+  });
+
+  it("a failed call is tried once more", async () => {
+    modelSays(new Error("down"), "Ask Ines.");
+    expect((await call({}, ACT, askMara)).body.reply.text).toBe("Ask Ines.");
+  });
+
+  it("a model that fails every attempt: 503, and nothing is saved, so no time is charged", async () => {
+    const stream = modelSays(new Error("down"));
     const res = await call({}, ACT, askMara);
-    expect(res.body.reply.text).toBe(DEFLECTION.mara);
-    expect(res.body.view.clock).toBe(1090);
+    expect(res.status).toBe(503);
+    expect(stream).toHaveBeenCalledTimes(2);
+    expect(saves(res.send)).toEqual([]);
     expect(poolSpends(res.send)).toEqual([]);
   });
 
@@ -157,7 +178,7 @@ describe("POST /game/plays/{playId}/actions", () => {
     const stream = modelSays("anything");
     const res = await call({ play: { ...newPlay(c), calls: 45 } }, ACT, askMara);
     expect(stream).not.toHaveBeenCalled();
-    expect(res.body.reply.text).toBe(DEFLECTION.mara);
+    expect(DEFLECTIONS.mara).toContain(res.body.reply.text);
     expect(poolSpends(res.send)).toEqual([]);
   });
 
@@ -169,11 +190,12 @@ describe("POST /game/plays/{playId}/actions", () => {
     expect(saves(res.send)).toEqual([]);
   });
 
-  it("a pool that runs out between the checks gives the closed line, without a call", async () => {
+  it("a pool that runs out between the checks: 409, closed, without a call, and nothing saved", async () => {
     const stream = modelSays("anything");
     const res = await call({ pool: [0, GAME_POOL_MICROS] }, ACT, askMara);
+    expect(res).toMatchObject({ status: 409, body: { error: CLOSED } });
     expect(stream).not.toHaveBeenCalled();
-    expect(res.body.reply.text).toBe(CLOSED);
+    expect(saves(res.send)).toEqual([]);
   });
 
   it("a question landing on midnight is still answered, and the case card's truth comes with it", async () => {

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { gateway } from "../models/index.js";
 import type { ModelChunk } from "../models/gateway.js";
+import type { ResidentId } from "./case.js";
 import { tuesdayTakings as c } from "./cases/tuesday-takings.js";
 import { newPlay, type PlayState } from "./engine.js";
-import { DEFLECTION, rejects, RESIDENT_BRIEF, residentRequest } from "./resident.js";
+import { CONCEDE_FALLBACK, DEFLECTIONS, fallbackLine, rejects, RESIDENT_BRIEF, residentRequest } from "./resident.js";
 
 const resident = (id: string) => c.residents.find((r) => r.id === id)!;
 const withTranscript = (n: number): PlayState => ({
@@ -157,8 +158,36 @@ describe("rejects", () => {
   });
 });
 
-it("has an in-character deflection for every resident", () => {
-  for (const r of c.residents) expect(DEFLECTION[r.id]).toBeTruthy();
+describe("fallbackLine", () => {
+  /** What the resident falls back on over `turns` questions in a row, each fallback becoming their reply. */
+  function fallbacks(to: ResidentId, turns: number, start: PlayState = newPlay(c)) {
+    let s = start;
+    const said: string[] = [];
+    for (let i = 0; i < turns; i++) {
+      s = { ...s, transcript: { [to]: [...(s.transcript[to] ?? []), { from: "you" as const, text: "And then?" }] } };
+      said.push(fallbackLine(s, { to }));
+      s.transcript[to]!.push({ from: "them", text: said.at(-1)! });
+    }
+    return said;
+  }
+
+  it("rotates each resident's two or three deflections, never the same twice in a row", () => {
+    for (const r of c.residents) {
+      expect(DEFLECTIONS[r.id].length).toBeGreaterThanOrEqual(2);
+      const said = fallbacks(r.id, 6);
+      expect(new Set(said)).toEqual(new Set(DEFLECTIONS[r.id]));
+      said.slice(1).forEach((line, i) => expect(line).not.toBe(said[i]));
+    }
+  });
+
+  it("skips the line just said, even when the rotation lands on it", () => {
+    const s = { ...newPlay(c), transcript: { mara: [{ from: "them" as const, text: DEFLECTIONS.mara[0]! }, { from: "you" as const, text: "?" }] } };
+    expect(fallbackLine(s, { to: "mara" })).not.toBe(DEFLECTIONS.mara[0]);
+  });
+
+  it("a concession falls back on owning up, not on a deflection", () => {
+    expect(fallbackLine(newPlay(c), { to: "theo", instruction: "concede" })).toBe(CONCEDE_FALLBACK);
+  });
 });
 
 it("a resident request through the fake model is plain text with no tool calls", async () => {
