@@ -5,6 +5,10 @@
  */
 const ROUTES: [method: string, pattern: string][] = [
   ["GET", "/me"],
+  ["GET", "/game"],
+  ["POST", "/game/plays"],
+  ["GET", "/game/plays/:x"],
+  ["POST", "/game/plays/:x/actions"],
   ["GET", "/rooms"],
   ["POST", "/rooms"],
   ["GET", "/rooms/:x"],

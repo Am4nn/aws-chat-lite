@@ -64,5 +64,5 @@ export function addRuns(stack: CoreStack) {
   tokenKey.grantRead(runFn);
   stack.allowBroadcast(runFn);
   const alias = new lambda.Alias(stack, "RunLive", { aliasName: "live", version: runFn.currentVersion });
-  return { runFn, alias, toolKeys, toolEnvironment, tokenKey, mcpEnvironment };
+  return { runFn, alias, modelKeys, toolKeys, toolEnvironment, tokenKey, mcpEnvironment };
 }

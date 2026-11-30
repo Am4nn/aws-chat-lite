@@ -47,9 +47,10 @@ describe("run engine", () => {
     .filter((s: any) => [s.Action].flat().includes("secretsmanager:GetSecretValue"))
     .map((s: any) => s.Resource.Ref);
 
-  it("the run function may read the keys secrets and the token key, the connections function only the tool keys, and no one else either", () => {
+  it("the run function may read the keys secrets and the token key, the games function only the model keys, the connections function only the tool keys, and no one else either", () => {
     const run = ["cl-local-model-keys", "cl-local-tool-keys", "cl-local-token-key"].map(secretId);
     expect(secretReads("cl-local-run").sort()).toEqual(run.sort());
+    expect(secretReads("cl-local-games")).toEqual([secretId("cl-local-model-keys")]);
     expect(secretReads("cl-local-connections")).toEqual([secretId("cl-local-tool-keys")]);
     expect(secretReads("cl-local-threads")).toEqual([]);
   });
