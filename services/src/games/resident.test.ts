@@ -178,6 +178,31 @@ describe("rejects", () => {
   });
 });
 
+describe("Tuesday takings script", () => {
+  const knows = (id: "theo" | "ines" | "pell") => resident(id).knows.join(" ");
+  const hint = (id: string) => c.links.find((l) => l.id === id)!.hint;
+
+  it("Pell always speaks, and grumbles in a few words when shown something he can't explain", () => {
+    expect(knows("pell")).toContain("grumble in a few words");
+    expect(knows("pell")).not.toContain("go quiet");
+  });
+
+  it("Ines won't describe the wrapping before she is shown the drawer or the scorched scraps, and never calls the coins loose", () => {
+    expect(knows("ines")).toMatch(/until .*drawer or .*scorched scraps/);
+    expect(knows("ines")).toMatch(/never say .*loose/);
+  });
+
+  it("Theo knows nothing about Pell's night, and Ines doesn't know if the front door was locked when she opened up", () => {
+    expect(knows("theo")).toMatch(/nothing about where Old Pell was/);
+    expect(knows("ines")).toMatch(/can't say whether the front door was locked/);
+  });
+
+  it("the two proof hints point the player at the next step", () => {
+    expect(hint("d-banding")).toBe("Only Ines would know her own paper.");
+    expect(hint("d-pell-lied")).toBe("His round book says the post office was locked. Have you set it against what Theo told you?");
+  });
+});
+
 describe("fallbackLine", () => {
   /** What the resident falls back on over `turns` questions in a row, each fallback becoming their reply. */
   function fallbacks(to: ResidentId, turns: number, start: PlayState = newPlay(c)) {
