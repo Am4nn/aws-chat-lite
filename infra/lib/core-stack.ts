@@ -16,6 +16,7 @@ import { addLive } from "./live.js";
 import { addChat } from "./chat.js";
 import { addFiles } from "./files.js";
 import { addThreads } from "./threads.js";
+import { addGames } from "./games.js";
 import { addRuns } from "./runs.js";
 import { addStream } from "./stream.js";
 import { addConnections } from "./connections.js";
@@ -113,6 +114,7 @@ export class CoreStack extends Stack {
     addRooms(this);
     const files = addChat(this);
     this.runs = addRuns(this);
+    addGames(this, this.runs.modelKeys);
     addSandbox(this, this.runs.runFn);
     addFiles(this, files);
     addSkills(this, files);

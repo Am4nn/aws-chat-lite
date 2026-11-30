@@ -314,7 +314,7 @@ export async function liveChecks(stamp: number, owner: Person, guest: Person, th
 
   await roomMenu(T, "Leave room");
   await confirmDialog(T, "Leave room");
-  check(await until(T, () => document.body.innerText.includes("No rooms yet"), undefined, 10_000), "a third member leaves the room and lands on the empty home");
+  check(await until(T, () => document.body.innerText.includes("Request a room"), undefined, 10_000), "a third member leaves the room and lands on home");
 
   await roomMenu(A, "Archive room");
   await confirmDialog(A, "Archive room");

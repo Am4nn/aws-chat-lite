@@ -48,9 +48,9 @@ describe("rooms API", () => {
       .map((f: any) => f.Properties.FunctionName);
   };
 
-  it("only the rooms, chat, files, live, threads, run, connections, MCP, OAuth, agents, schedules, skills, skills library, push and voice Lambdas get table access (the public health check gets none, and the sign-up trigger may write only username records)", () => {
+  it("only the rooms, chat, files, live, threads, run, connections, MCP, OAuth, agents, schedules, skills, skills library, games, push and voice Lambdas get table access (the public health check gets none, and the sign-up trigger may write only username records)", () => {
     expect(tableWriters().sort()).toEqual([
-      "cl-local-agents", "cl-local-chat", "cl-local-connections", "cl-local-files", "cl-local-live", "cl-local-mcp", "cl-local-mcp-connections",
+      "cl-local-agents", "cl-local-chat", "cl-local-connections", "cl-local-files", "cl-local-games", "cl-local-live", "cl-local-mcp", "cl-local-mcp-connections",
       "cl-local-oauth", "cl-local-presignup", "cl-local-push", "cl-local-push-routes", "cl-local-rooms", "cl-local-run", "cl-local-schedule-fire", "cl-local-schedules", "cl-local-skills",
       "cl-local-skills-library", "cl-local-skills-seed", "cl-local-threads", "cl-local-voice",
     ]);

@@ -52,7 +52,7 @@ describe("the site behind CloudFront", () => {
 
   it("has one behaviour per asset path, run stream and API path", () => {
     expect(site().CacheBehaviors.map((b: any) => b.PathPattern).sort())
-      .toEqual(["/_next/static/*", "/sw.js", "/pcm-worklet.js", "/icons/*", "/runs/*/stream", ...API_PATHS].sort());
+      .toEqual(["/_next/static/*", "/sw.js", "/pcm-worklet.js", "/icons/*", "/game-art/*", "/runs/*/stream", ...API_PATHS].sort());
   });
 
   it("static and public assets come from the web bucket through origin access control", () => {

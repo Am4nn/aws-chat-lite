@@ -5,6 +5,9 @@
  */
 const ROUTES: [method: string, pattern: string][] = [
   ["GET", "/me"],
+  ["GET", "/game"],
+  ["POST", "/game/plays"],
+  ["POST", "/game/plays/:x/actions"],
   ["GET", "/rooms"],
   ["POST", "/rooms"],
   ["GET", "/rooms/:x"],
