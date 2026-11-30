@@ -29,6 +29,14 @@ describe("toView", () => {
     for (const fact of c.residents.flatMap((r) => r.knows)) expect(text).not.toContain(fact);
   });
 
+  it("found clues leave out how they are unlocked, so no unfound clue id reaches the browser", () => {
+    const view = toView(c, "p1", { ...open(), found: ["phone", "ledger", "banding", "latch"] });
+    const text = JSON.stringify(view);
+    expect(text).not.toContain("unlockedBy");
+    expect(text).not.toContain('"wrappers"');
+    expect(view.found.map((k) => k.id)).toEqual(["phone", "ledger", "banding", "latch"]);
+  });
+
   it("a deduction shows as the notebook writes it, without the hint for unproven charges", () => {
     const { deductions } = toView(c, "p1", { ...open(), deductions: ["d-pell-lied"] });
     const { id, clues, text } = c.links.find((l) => l.id === "d-pell-lied")!;
@@ -68,7 +76,7 @@ describe("publicCase", () => {
     expect(pub.residents[0]).toEqual({ id: "theo", name: "Theo Bramble", location: "lantern", suggested: resident("theo").suggested });
     expect(pub.clues).toContainEqual({ id: "phone", title: "Mara's phone", kind: "message", foundAt: "clockshop" });
     expect(pub.clues.map((k) => k.id)).not.toContain("latch");
-    expect(pub.clues.map((k) => k.id)).not.toContain("wrappers");
+    expect(pub.clues.map((k) => k.id)).not.toContain('"wrappers"');
     expect(pub.uncoverCount).toBe(3);
     for (const k of c.clues) expect(text).not.toContain(k.body);
     expect(text).not.toContain("culprit");

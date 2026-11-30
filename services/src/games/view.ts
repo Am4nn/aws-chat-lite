@@ -18,7 +18,7 @@ type PlayView = {
   playId: string;
   clock: number;
   status: PlayState["status"];
-  found: Clue[];
+  found: Omit<Clue, "unlockedBy">[];
   deductions: ReturnType<typeof asWritten>[];
   broken: string[];
   cold: ResidentId[];
@@ -44,7 +44,7 @@ export function toView(c: CaseFile, playId: string, s: PlayState): PlayView {
   const talkedTo = c.residents.filter((r) => s.transcript[r.id]);
   return {
     playId, clock: s.clock, status: s.status,
-    found: s.found.flatMap((id) => c.clues.filter((k) => k.id === id)),
+    found: s.found.flatMap((id) => c.clues.filter((k) => k.id === id).map(({ unlockedBy: _, ...clue }) => clue)),
     deductions: s.deductions.flatMap((id) => c.links.filter((l) => l.id === id).map(asWritten)),
     broken: s.broken, cold: s.cold,
     claims: Object.fromEntries(talkedTo.map((r) => [r.id, r.claims.map(({ id, text }) => ({ id, text }))])),
