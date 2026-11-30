@@ -40,11 +40,19 @@ describe("residentRequest", () => {
     expect(after).not.toContain(clue("ledger").body);
   });
 
-  it("marks a broken claim as shown false", () => {
-    const claim = resident("theo").claims.find((k) => k.id === "theo-bed")!;
-    expect(residentRequest(c, newPlay(c), { to: "theo" }).system).not.toContain(claim.text);
-    const system = residentRequest(c, { ...newPlay(c), broken: ["theo-bed"] }, { to: "theo" }).system;
-    expect(system).toContain(`"${claim.text}" (shown to be false)`);
+  it("reminds the resident what they've told people, until a claim is shown false", () => {
+    const [bed, tin] = resident("theo").claims;
+    const told = "What you've told people (stick to it until shown proof):";
+    const before = residentRequest(c, newPlay(c), { to: "theo" }).system;
+    expect(before).toContain(`${told}\n- "${bed!.text}"\n- "${tin!.text}"`);
+    expect(before).not.toContain("(shown to be false)");
+    const after = residentRequest(c, { ...newPlay(c), broken: ["theo-bed"] }, { to: "theo" }).system;
+    expect(after).toContain(`"${bed!.text}" (shown to be false)`);
+    expect(after).toContain(`${told}\n- "${tin!.text}"\n\n`);
+  });
+
+  it("there is no postmaster, and only two keys, as Ines and Mara tell it", () => {
+    for (const to of ["ines", "mara"] as const) expect(residentRequest(c, newPlay(c), { to }).system).toMatch(/no postmaster/i);
   });
 
   it("Ines keeps the banding back until she has been shown the drawer or the wrappers", () => {
@@ -68,8 +76,12 @@ describe("residentRequest", () => {
     expect(messages[1]).toMatchObject({ role: "assistant", text: "answer 4" });
   });
 
-  it("asks for a cheap, cached, tool-free reply", () => {
-    expect(req).toMatchObject({ model: "claude-haiku-5-5", cache: true, tools: [], maxTokens: 200 });
+  it("asks for a cheap, cached, tool-free reply, with room for the model to think briefly and still finish", () => {
+    expect(req).toMatchObject({ model: "claude-haiku-5-5", cache: true, tools: [], maxTokens: 400, effort: "low" });
+  });
+
+  it("asks for spoken words only", () => {
+    for (const rule of ["no narration", "no stage directions", "third person", "playing the part"]) expect(RESIDENT_BRIEF).toContain(rule);
   });
 
   it("tells the resident what the engine decided", () => {
@@ -77,9 +89,16 @@ describe("residentRequest", () => {
     const concede = residentRequest(c, newPlay(c), { to: "mara", instruction: "concede" }).system;
     const deny = residentRequest(c, newPlay(c), { to: "mara", instruction: "deny" }).system;
     const cold = residentRequest(c, newPlay(c), { to: "mara", instruction: "cold" }).system;
-    expect(concede).toContain("broken");
-    expect(concede).toContain("admit it in character");
+    expect(concede).toContain("Admit that it is false, and admit only what your notes say you would.");
     expect(new Set([plain, concede, deny, cold]).size).toBe(4);
+  });
+
+  it("a reply that gives up a clue is told what the card will say, so the two agree", () => {
+    const clue = (id: string) => c.clues.find((k) => k.id === id)!;
+    const s = { ...newPlay(c), found: ["phone", "latch"] };
+    const gives = (unlocked?: string[]) => residentRequest(c, s, { to: "theo", instruction: "concede" }, unlocked).system;
+    expect(gives(["latch"])).toContain(`agree with it, without narrating it:\n${clue("latch").body}`);
+    expect(gives()).not.toContain("agree with it");
   });
 });
 

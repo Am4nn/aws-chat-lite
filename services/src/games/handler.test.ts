@@ -183,6 +183,14 @@ describe("POST /game/plays/{playId}/actions", () => {
     expect(res.body.effect.note).toBe("Midnight. The case is closed.");
   });
 
+  it("a concession that gives up a clue is voiced from that clue's card", async () => {
+    const stream = modelSays("All right, all right.");
+    const play = { ...newPlay(c), found: ["phone"], transcript: { theo: [{ from: "you" as const, text: "Hi" }, { from: "them" as const, text: "Evening!" }] } };
+    await call({ play }, ACT, { kind: "confront", to: "theo", claim: "theo-bed", clue: "phone" });
+    const latch = c.clues.find((k) => k.id === "latch")!;
+    expect(stream.mock.calls[0]![0].system).toContain(`without narrating it:\n${latch.body}`);
+  });
+
   it("a silent action makes no call and has no reply", async () => {
     const stream = modelSays("anything");
     const res = await call({}, ACT, { kind: "examine", clue: "phone" });

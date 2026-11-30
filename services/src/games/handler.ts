@@ -4,7 +4,7 @@ import { bestEffort } from "../lib/best-effort.js";
 import { Conflict, NotFound } from "../lib/errors.js";
 import { errorResponse, json, parseBody } from "../lib/http.js";
 import { callModel } from "../runs/steps.js";
-import type { ResidentId } from "./case.js";
+import type { ClueId, ResidentId } from "./case.js";
 import { tuesdayTakings as game } from "./cases/tuesday-takings.js";
 import { applyAction, newPlay, type Action, type Effect, type PlayState } from "./engine.js";
 import { countTodaysPlay, GAME_POOL_MICROS, gameRepo } from "./repo.js";
@@ -29,7 +29,7 @@ export function makeHandler(repo: GameRepo) {
    * The resident's reply and what its calls cost. A reply naming something the player hasn't found is asked for once
    * more, then replaced by the resident's deflection, so a leak costs the player a question but reveals nothing.
    */
-  async function voice(s: PlayState, speak: NonNullable<Effect["speak"]>, now: Date) {
+  async function voice(s: PlayState, speak: NonNullable<Effect["speak"]>, unlocked: ClueId[], now: Date) {
     let costMicros = 0;
     if (s.calls > MAX_CALLS) return { text: DEFLECTION[speak.to], costMicros };
     // Other players' calls may have used up the pool since this action was let in.
@@ -39,7 +39,7 @@ export function makeHandler(repo: GameRepo) {
         if (s.calls >= MAX_CALLS) break;
         s.calls += 1;
       }
-      const reply = await callModel(residentRequest(game, s, speak));
+      const reply = await callModel(residentRequest(game, s, speak, unlocked));
       costMicros += reply.usage?.costMicros ?? 0;
       if (reply.failed) break;
       const text = reply.text.trim();
@@ -57,7 +57,7 @@ export function makeHandler(repo: GameRepo) {
     let reply: { from: ResidentId; text: string } | undefined;
     let costMicros = 0;
     if (speak) {
-      const voiced = await voice(state, speak, now);
+      const voiced = await voice(state, speak, effect.unlocked ?? [], now);
       state.transcript[speak.to]!.push({ from: "them", text: voiced.text });
       reply = { from: speak.to, text: voiced.text };
       costMicros = voiced.costMicros;

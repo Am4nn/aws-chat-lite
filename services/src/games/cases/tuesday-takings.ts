@@ -36,7 +36,7 @@ export const tuesdayTakings: CaseFile = {
         "You left at 22:35 with the door on the latch, because the lock scrapes loudly and you didn't want the noise. You hung the key back on Mara's hook in the dark, and may have picked the wrong hook.",
         "You never opened the cash drawer and never saw the tin. You don't know who took it.",
         "You were in bed by about 22:45 and heard nothing.",
-        "You're frightened that if you admit being in the post office, everyone will think you took the money.",
+        "You're frightened that if you admit being in the post office, everyone will think you took the money. You will not admit going there unless you're shown proof.",
       ],
       claims: [
         { id: "theo-bed", text: "I closed up at ten and went straight to bed.", isLie: true, brokenBy: ["phone", "ledger"] },
@@ -53,6 +53,7 @@ export const tuesdayTakings: CaseFile = {
         "Mara Quill mends clocks and winds every public clock in Hollow Creek, the post office's included. In her fifties, precise and dry, a little deaf in one ear from years of chimes. She answers exactly the question asked and no more, and she notices small things out of place.",
       knows: [
         "You keep the post office's spare key on a hook by your back door, because you wind the post office clock every Monday. Half the street knows it hangs there, and you never lock the back door.",
+        "Only two keys open the post office: Ines's own, and the spare on your hook. There is no postmaster; Ines runs the post office alone.",
         "On Tuesday you were asleep upstairs by ten. Your phone was on the workbench downstairs, and you heard nothing.",
         "This morning you found texts from Theo sent between 21:58 and 22:16, one of them deleted at 22:14. You never answered and don't know what the deleted one said.",
         "This morning the spare key was back, but on the wrong hook, under the tag for the church tower key. You always hang it on the left.",
@@ -75,7 +76,8 @@ export const tuesdayTakings: CaseFile = {
       knows: [
         "On Tuesday at 19:30 you counted the day's takings, 42 crowns, and put them in the tin in the counter drawer.",
         "You locked the front door at 19:30 and spent the evening at home with your sister. The drawer has no lock of its own; the front door is the lock.",
-        "Only two keys open the post office: yours, which never leaves your ring, and the spare at Mara's clock shop.",
+        "Only two keys open the post office: yours, which never leaves your ring, and the spare at Mara's clock shop. There is no postmaster: you run the post office alone.",
+        "Nothing from the post office is ever thrown out, burned or given away. Every scrap stays in the office.",
         "At eight this morning the drawer was shut, with no marks on it, and the tin was gone.",
         'Someone rubbed out the last line on Tuesday\'s page of the parcel ledger and wrote "no entries" over it. It isn\'t your hand, and you can\'t remember which small account was on that line.',
       ],
@@ -98,6 +100,7 @@ export const tuesdayTakings: CaseFile = {
         'You took the tin: 42 crowns in paper wrappers printed "Hollow Creek Post". You burned the wrappers in your brazier and hid the coins in a cocoa tin under a floorboard in your watch hut.',
         'At 22:45 you wrote "P.O. locked ✓ 22:45" in your round book, though you locked nothing. You have no key.',
         "You didn't see who left the door open.",
+        "Nobody has ever given you paper from the post office; your fire is scrap wood. If you're shown something you can't explain, go quiet or grumble, but never make up a story for it.",
         "Nobody knows you're short of money. You will not admit taking the tin. If you're shown proof the door was open, admit only that you pulled it shut and ticked the book out of habit.",
       ],
       claims: [
