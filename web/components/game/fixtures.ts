@@ -21,7 +21,7 @@ export const kase: CasePublic = {
     { id: "ledger", title: "The ledger", kind: "document", foundAt: "post" },
     { id: "drawer", title: "The drawer", kind: "object", foundAt: "post" },
   ],
-  testimonyCount: 2,
+  uncoverCount: 2,
 };
 
 export const phone: Clue = {

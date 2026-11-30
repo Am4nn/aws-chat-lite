@@ -9,8 +9,8 @@ type CasePublic = {
   locations: CaseFile["locations"];
   residents: { id: ResidentId; name: string; location: LocationId; suggested: [string, string, string] }[];
   clues: { id: string; title: string; kind: Clue["kind"]; foundAt: LocationId }[];
-  /** How many clues residents give up, so the player knows there's more to find without learning what. */
-  testimonyCount: number;
+  /** How many clues only talking uncovers, so the player knows there's more to find without learning what. */
+  uncoverCount: number;
 };
 
 /** A play as its player may see it. The solution appears only once the case has ended. */
@@ -29,13 +29,13 @@ type PlayView = {
   truth?: { culprit: ResidentId; timeline: string };
 };
 
-/** Testimony is left out: it has no place to examine, and its title would give away who confesses. */
+/** Clues with no place to examine are left out: talking uncovers them, and their titles would give away who gives way. */
 export function publicCase(c: CaseFile): CasePublic {
   return {
     id: c.id, title: c.title, intro: c.intro, locations: c.locations,
     residents: c.residents.map(({ id, name, location, suggested }) => ({ id, name, location, suggested })),
     clues: c.clues.flatMap(({ id, title, kind, foundAt }) => (foundAt ? [{ id, title, kind, foundAt }] : [])),
-    testimonyCount: c.clues.filter((k) => k.kind === "testimony").length,
+    uncoverCount: c.clues.filter((k) => !k.foundAt).length,
   };
 }
 

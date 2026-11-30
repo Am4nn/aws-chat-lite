@@ -145,10 +145,10 @@ export const tuesdayTakings: CaseFile = {
     },
     {
       id: "wrappers",
-      title: "Burned wrapper bands",
+      title: "The brazier's ash",
       kind: "object",
-      foundAt: "board",
-      body: 'In the ash of Old Pell\'s brazier, the curled ends of paper bands. One still reads "…ow Creek Po…".',
+      unlockedBy: [{ claimBroken: "pell-locked" }],
+      body: 'Rattled, Old Pell kicks his brazier and the ash spills out: the curled ends of paper bands, half-burned. One still reads "…ow Creek Po…".',
     },
     {
       id: "latch",

@@ -58,6 +58,12 @@ describe("Desk", () => {
     expect(screen.getByText("1 more to uncover by talking")).toBeTruthy();
   });
 
+  it("counts an object turned up by talking as uncovered, not only testimony", () => {
+    const ash: typeof confession = { id: "wrappers", title: "Ash", kind: "object", body: "Burned bands." };
+    render(<Desk kase={kase} view={{ ...view, found: [phone, ledger, ash] }} act={vi.fn()} onAccuse={() => {}} />);
+    expect(screen.getByText("1 more to uncover by talking")).toBeTruthy();
+  });
+
   it("drops the line once everything residents can give up has been found", () => {
     const count = { ...confession, id: "banding", title: "A count" };
     render(<Desk kase={kase} view={{ ...view, found: [phone, ledger, confession, count] }} act={vi.fn()} onAccuse={() => {}} />);

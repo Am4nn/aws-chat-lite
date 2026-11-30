@@ -11,7 +11,7 @@ export type Clue = {
   title: string;
   kind: "message" | "document" | "object" | "testimony";
   body: string;
-  /** Where the clue can be examined. Testimony has no place: a resident gives it up. */
+  /** Where the clue can be examined. A clue with no place is one a resident gives up, by its unlocks. */
   foundAt?: LocationId;
   /** Any one of these gives the clue up. */
   unlockedBy?: Unlock[];

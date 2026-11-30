@@ -9,14 +9,13 @@ const last = (s: PlayState, a: Action) => applyAction(c, s, a);
 const examine = (clue: string): Action => ({ kind: "examine", clue });
 const ask = (to: ResidentId, text = "Where were you last night?"): Action => ({ kind: "ask", to, text });
 const breakTheosLie: Action[] = [ask("theo"), examine("phone"), { kind: "confront", to: "theo", claim: "theo-bed", clue: "phone" }];
+const breakPellsLie: Action[] = [...breakTheosLie, ask("pell"), { kind: "confront", to: "pell", claim: "pell-locked", clue: "latch" }];
 /** Every action needed to link the two deductions that prove Old Pell took the tin. */
 const fullProof: Action[] = [
-  ...breakTheosLie,
+  ...breakPellsLie,
   examine("roundbook"),
   { kind: "link", a: "roundbook", b: "latch" },
-  examine("wrappers"),
-  examine("drawer"),
-  { kind: "present", to: "ines", clue: "drawer" },
+  { kind: "present", to: "ines", clue: "wrappers" },
   { kind: "link", a: "wrappers", b: "banding" },
 ];
 
@@ -42,8 +41,9 @@ describe("examine", () => {
     expect(last(s, examine("phone")).state.clock).toBe(1085);
   });
 
-  it("refuses testimony and unknown clues", () => {
+  it("refuses testimony, the wrappers Pell's lie turns up, and unknown clues", () => {
     expect(() => play(examine("latch"))).toThrow(ValidationError);
+    expect(() => play(examine("wrappers"))).toThrow(ValidationError);
     expect(() => play(examine("letter"))).toThrow(ValidationError);
   });
 });
@@ -76,7 +76,7 @@ describe("present", () => {
   });
 
   it("showing Ines the burned wrappers unlocks her banding testimony too", () => {
-    const { effect } = last(play(examine("wrappers")), { kind: "present", to: "ines", clue: "wrappers" });
+    const { effect } = last(play(...breakPellsLie), { kind: "present", to: "ines", clue: "wrappers" });
     expect(effect.unlocked).toEqual(["banding"]);
   });
 
@@ -92,6 +92,13 @@ describe("confront", () => {
     expect(state.found).toContain("latch");
     expect(effect.unlocked).toEqual(["latch"]);
     expect(effect.speak).toEqual({ to: "theo", instruction: "concede" });
+  });
+
+  it("breaking Pell's lie with Theo's confession turns up the wrappers in his brazier", () => {
+    const { state, effect } = last(play(...breakPellsLie.slice(0, -1)), breakPellsLie.at(-1)!);
+    expect(state.broken).toEqual(["theo-bed", "pell-locked"]);
+    expect(effect.unlocked).toEqual(["wrappers"]);
+    expect(effect.speak).toEqual({ to: "pell", instruction: "concede" });
   });
 
   it("a resident holding a grudge still concedes a broken lie", () => {

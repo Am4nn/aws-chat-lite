@@ -7,7 +7,7 @@ import type { CasePublic, PlayView } from "@/lib/game-types";
 export function EvidenceTray({ kase, view }: { kase: CasePublic; view: PlayView }) {
   const bagged = new Set(view.found.map((c) => c.id));
   const given = view.found.filter((c) => !kase.clues.some((k) => k.id === c.id));
-  const toUncover = kase.testimonyCount - given.filter((c) => c.kind === "testimony").length;
+  const toUncover = kase.uncoverCount - given.length;
   const placeName = (id: string) => kase.locations.find((l) => l.id === id)?.name;
   return (
     <section aria-label="Evidence tray" className="hc-tray">
