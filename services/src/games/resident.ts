@@ -111,8 +111,9 @@ export function rejects(c: CaseFile, s: PlayState, to: ResidentId, reply: string
   return hidden || ownsUp || OUT_OF_PART.test(reply) || narrates(c.residents.find((r) => r.id === to)!.name, reply);
 }
 
-/** A reply that opens with the speaker's own name, as a label ("Mara:") or in the third person ("Theo's reaction"). */
+/** A reply in asterisks, or one that opens with the speaker's own name ("Mara:", "Old Pell leans in"): narration, not speech. */
 function narrates(name: string, reply: string): boolean {
-  const names = [name, ...name.split(" ")].join("|");
-  return new RegExp(`^\\W*(?:${names})(?::|'s\\b|\\s+(?:would|is|was|says|said)\\b)`).test(reply);
+  // "Old" alone is an ordinary word, so it only counts as part of the full name.
+  const names = [name, ...name.split(" ").filter((w) => w !== "Old")].join("|");
+  return /\*[^*]+\*/.test(reply) || new RegExp(String.raw`^\W*(?:${names})\b`).test(reply);
 }

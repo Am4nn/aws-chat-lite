@@ -160,6 +160,22 @@ describe("rejects", () => {
     expect(rejects(c, s, "theo", "Theo's reaction: he talks fast.")).toBe(true);
     expect(rejects(c, s, "mara", "Theo came by for the key.")).toBe(false);
   });
+
+  it("blocks stage directions in asterisks", () => {
+    expect(rejects(c, s, "pell", "*kicks the brazier and stares at the spilled ash, then goes quiet*")).toBe(true);
+    expect(rejects(c, s, "ines", "*Ines leans in, her mouth going thin…*")).toBe(true);
+    expect(rejects(c, s, "ines", "Fine. *Sighs* Ask.")).toBe(true);
+  });
+
+  it("blocks a reply that opens with the speaker's own name or first name, whatever the verb", () => {
+    expect(rejects(c, s, "pell", "Old Pell leans in, squints at the ledger under the lamp, and goes still.")).toBe(true);
+    expect(rejects(c, s, "ines", "Ines leans in and lowers her voice.")).toBe(true);
+    expect(rejects(c, s, "pell", "Pell: Aye, I walked it.")).toBe(true);
+    expect(rejects(c, s, "pell", "Pell was on his round.")).toBe(true);
+    expect(rejects(c, s, "mara", "Pell was on his round.")).toBe(false);
+    expect(rejects(c, s, "pell", "Old habits, constable. I walk it every night.")).toBe(false);
+    expect(rejects(c, s, "ines", "Pell was on his round, I expect.")).toBe(false);
+  });
 });
 
 describe("fallbackLine", () => {
