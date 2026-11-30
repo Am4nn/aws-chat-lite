@@ -29,9 +29,8 @@ describe("Talk", () => {
     expect(box.value).toBe("Half written");
   });
 
-  it("returns focus to Present evidence when the picker closes", async () => {
-    const act = vi.fn(async (): Promise<ActionResult> => ({ view, effect: {} }));
-    render(<Talk kase={kase} view={view} who="theo" act={act} />);
+  it("returns focus to Present evidence when the picker is put away with Escape or its own button", () => {
+    render(<Talk kase={kase} view={view} who="theo" act={never} />);
     const present = screen.getByRole("button", { name: "Present evidence" });
 
     fireEvent.click(present);
@@ -39,8 +38,19 @@ describe("Talk", () => {
     expect(document.activeElement).toBe(present);
 
     fireEvent.click(present);
-    await flush(async () => fireEvent.click(screen.getByRole("button", { name: "Mara's phone" })));
-    expect(act).toHaveBeenCalledWith({ kind: "present", to: "theo", clue: "phone" });
+    screen.getByRole("button", { name: "Mara's phone" }).focus();
+    fireEvent.click(present);
     expect(document.activeElement).toBe(present);
+  });
+
+  it("after showing evidence, moves on to the question box rather than back to Present evidence", async () => {
+    const act = vi.fn(async (): Promise<ActionResult> => ({ view, effect: {} }));
+    render(<Talk kase={kase} view={view} who="theo" act={act} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Present evidence" }));
+    await flush(async () => fireEvent.click(screen.getByRole("button", { name: "Mara's phone" })));
+
+    expect(act).toHaveBeenCalledWith({ kind: "present", to: "theo", clue: "phone" });
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Your question" }));
   });
 });

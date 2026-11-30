@@ -52,7 +52,12 @@ export function Talk({ kase, view, who, act }: {
   // keyboard focus off the button just pressed.
   const send = async (a: Action) => {
     if (pending) return null;
-    if (picker) closePicker();
+    // Showing evidence puts the picker away and moves on to the next question, not back to the button that opened it.
+    if (picker) {
+      setPicker(null);
+      setClaim(null);
+      input.current?.focus();
+    }
     setPending(true);
     const r = await act(a);
     setPending(false);

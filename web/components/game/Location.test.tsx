@@ -29,7 +29,9 @@ describe("Location", () => {
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     const bagIt = screen.getByRole("button", { name: "Bag it" });
     expect(document.activeElement).toBe(bagIt);
-    fireEvent.keyDown(bagIt, { key: "Tab" });
+    // fireEvent returns false once the handler has kept the browser from moving focus out of the card.
+    expect(fireEvent.keyDown(bagIt, { key: "Tab" })).toBe(false);
+    expect(fireEvent.keyDown(bagIt, { key: "Tab", shiftKey: true })).toBe(false);
     expect(document.activeElement).toBe(bagIt);
 
     fireEvent.click(bagIt);

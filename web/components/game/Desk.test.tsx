@@ -57,4 +57,10 @@ describe("Desk", () => {
     rerender(<Desk kase={kase} view={{ ...view, found: [phone, ledger, confession] }} act={vi.fn()} onAccuse={() => {}} />);
     expect(screen.getByText("1 more to uncover by talking")).toBeTruthy();
   });
+
+  it("drops the line once everything residents can give up has been found", () => {
+    const count = { ...confession, id: "banding", title: "A count" };
+    render(<Desk kase={kase} view={{ ...view, found: [phone, ledger, confession, count] }} act={vi.fn()} onAccuse={() => {}} />);
+    expect(screen.queryByText(/more to uncover/)).toBeNull();
+  });
 });
