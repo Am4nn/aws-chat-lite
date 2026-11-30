@@ -5,7 +5,6 @@ import { Download, RotateCcw } from "lucide-react";
 import type { CasePublic, PlayView } from "@/lib/game-types";
 import { saveCardImage, type CardStats } from "./cardImage";
 import { clockText, eveningUsed } from "./clock";
-import { isStageDirection } from "./transcript";
 
 /** The end of a case: the record of how it went, and the truth of what happened that night. */
 export function CaseCard({ kase, view, onNewCase }: { kase: CasePublic; view: PlayView; onNewCase: () => Promise<void> | void }) {
@@ -23,7 +22,8 @@ export function CaseCard({ kase, view, onNewCase }: { kase: CasePublic; view: Pl
     rows: [
       ["Clock used", eveningUsed(view.clock)],
       ["Clues found", String(view.found.length)],
-      ["Questions asked", String(Object.values(view.transcript).flat().filter((l) => l?.from === "you" && !isStageDirection(l)).length)],
+      // Showing evidence and confronting each cost a question's ten minutes, so they count as questions here too.
+      ["Questions asked", String(Object.values(view.transcript).flat().filter((l) => l?.from === "you").length)],
       ["Wrong charges", String(view.accusations.filter((a) => a.result === "wrong").length)],
     ],
     closedAt: clockText(view.clock),

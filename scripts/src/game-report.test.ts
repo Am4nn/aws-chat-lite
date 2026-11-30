@@ -18,6 +18,11 @@ describe("report", () => {
     expect(r.avgQuestions).toBe(3);
   });
 
+  it("counts showing evidence and confronting as questions, as the case card does", () => {
+    const transcript = { theo: [{ from: "you" as const, text: "When did you close?" }, { from: "you" as const, text: "(You show them Mara's phone.)" }] };
+    expect(report([play({ transcript })]).avgQuestions).toBe(2);
+  });
+
   it("handles no plays", () => {
     expect(report([])).toEqual({ plays: 0, finishedPct: 0, solvedPct: 0, avgCostUsd: 0, avgQuestions: 0, leakSuspects: [] });
   });

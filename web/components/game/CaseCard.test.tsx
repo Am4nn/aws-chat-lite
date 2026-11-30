@@ -20,13 +20,13 @@ describe("CaseCard", () => {
     expect(screen.getByText("The book is ticked.")).toBeTruthy();
   });
 
-  it("counts only questions asked, not the stage directions for showing evidence", () => {
+  it("counts showing evidence and confronting as questions, like the clock does", () => {
     const transcript = { theo: [
       { from: "you" as const, text: "When did you close?" }, { from: "them" as const, text: "Ten." },
       { from: "you" as const, text: "(You show them Mara's phone.)" }, { from: "them" as const, text: "Oh." },
     ] };
     render(<CaseCard kase={kase} view={{ ...ended, transcript }} onNewCase={() => {}} />);
-    expect(stat("Questions asked")).toBe("1");
+    expect(stat("Questions asked")).toBe("2");
   });
 
   it("says so in the game when the card can't be saved", async () => {
