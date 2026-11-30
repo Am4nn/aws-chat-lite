@@ -1,5 +1,6 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { subFromEvent } from "../lib/auth.js";
+import { bestEffort } from "../lib/best-effort.js";
 import { Conflict, NotFound } from "../lib/errors.js";
 import { errorResponse, json, parseBody } from "../lib/http.js";
 import { callModel } from "../runs/steps.js";
@@ -37,6 +38,7 @@ export function makeHandler(repo: GameRepo) {
   async function voice(s: PlayState, speak: NonNullable<Effect["speak"]>, now: Date) {
     let costMicros = 0;
     if (s.calls > MAX_CALLS) return { text: DEFLECTION[speak.to], costMicros };
+    // Other players' calls may have used up the pool since this action was let in.
     if (!(await poolOpen(now))) return { text: CLOSED, costMicros };
     for (let attempt = 1; attempt <= 2; attempt++) {
       if (attempt > 1) {
@@ -55,6 +57,7 @@ export function makeHandler(repo: GameRepo) {
   async function act(userId: string, playId: string, action: Action) {
     const now = new Date();
     const play = await load(userId, playId);
+    if (!(await poolOpen(now))) throw new Conflict(CLOSED);
     const { state, effect: { speak, ...effect } } = applyAction(game, play.state, action);
     let reply: { from: ResidentId; text: string } | undefined;
     let costMicros = 0;
@@ -67,8 +70,9 @@ export function makeHandler(repo: GameRepo) {
     try {
       await repo.save(userId, playId, state, play.version, costMicros);
     } finally {
-      // The calls were made whether or not the save wins, so the pool pays for them either way.
-      if (costMicros > 0) await repo.spendPool(costMicros, now);
+      // The calls were made whether or not the save wins, so the pool pays for them either way; a failed spend is only
+      // logged, so it never hides the save's own error.
+      if (costMicros > 0) await bestEffort("game pool spend", () => repo.spendPool(costMicros, now));
     }
     return { view: toView(game, playId, state), ...(reply && { reply }), effect };
   }
@@ -88,8 +92,8 @@ export function makeHandler(repo: GameRepo) {
         }
         case "POST /game/plays": {
           const now = new Date();
-          await countTodaysPlay(userId);
           if (!(await poolOpen(now))) throw new Conflict(CLOSED);
+          await countTodaysPlay(userId);
           const state = newPlay(game);
           return json(201, toView(game, await repo.start(userId, state, now), state));
         }

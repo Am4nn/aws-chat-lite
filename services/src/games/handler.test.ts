@@ -15,12 +15,18 @@ afterEach(() => vi.restoreAllMocks());
 const FAKE_REPLY = "Hm. I can only tell you what I saw myself, constable.";
 const CLOSED = "Hollow Creek is closed until next month.";
 
-/** u1's play p1 at version 4, the month's pool and today's play count, as DynamoDB would answer for them. */
-function fakeTable({ play = newPlay(c), pool = 0, playsToday = 1, stale = false }: { play?: PlayState; pool?: number; playsToday?: number; stale?: boolean } = {}) {
+type Table = { play?: PlayState; pool?: number | number[]; playsToday?: number; stale?: boolean; poolWriteFails?: boolean };
+
+/**
+ * u1's play p1 at version 4, the month's pool and today's play count, as DynamoDB would answer for them. A list of
+ * pool readings is answered in turn, the last one repeating.
+ */
+function fakeTable({ play = newPlay(c), pool = 0, playsToday = 1, stale = false, poolWriteFails = false }: Table = {}) {
+  const readings = [pool].flat();
   return vi.spyOn(docClient(), "send").mockImplementation((async (cmd: unknown) => {
     if (cmd instanceof GetCommand) {
       const { pk, sk } = cmd.input.Key as { pk: string; sk: string };
-      if (pk === "GAME#budget") return { Item: { costMicros: pool } };
+      if (pk === "GAME#budget") return { Item: { costMicros: readings.length > 1 ? readings.shift() : readings[0] } };
       if (pk === "PLAYER#u1" && sk === "PLAY#p1") return { Item: { pk, sk, state: play, version: 4, costMicros: 0 } };
       return {};
     }
@@ -28,6 +34,7 @@ function fakeTable({ play = newPlay(c), pool = 0, playsToday = 1, stale = false 
       const pk = String(cmd.input.Key?.pk);
       if (pk.startsWith("RATE#")) return { Attributes: { n: playsToday } };
       if (pk.startsWith("PLAYER#") && stale) throw Object.assign(new Error("stale"), { name: "ConditionalCheckFailedException" });
+      if (pk === "GAME#budget" && poolWriteFails) throw new Error("throttled");
       return {};
     }
     if (cmd instanceof QueryCommand) return { Items: [{ pk: "PLAYER#u1", sk: "PLAY#p1", state: play }] };
@@ -42,7 +49,7 @@ const ev = (routeKey: string, body?: unknown, playId = "p1", sub = "u1") => ({
   requestContext: { authorizer: { jwt: { claims: { sub, "cognito:username": "aman" } } } },
 }) as any;
 
-async function call(table: Parameters<typeof fakeTable>[0], routeKey: string, body?: unknown, playId?: string, sub?: string) {
+async function call(table: Table, routeKey: string, body?: unknown, playId?: string, sub?: string) {
   const send = fakeTable(table);
   const res = await makeHandler(gameRepo())(ev(routeKey, body, playId, sub));
   return { status: res.statusCode, body: res.body ? JSON.parse(res.body as string) : undefined, send };
@@ -83,10 +90,11 @@ describe("POST /game/plays", () => {
     expect(sent(res.send, PutCommand)[0]!.input.Item).toMatchObject({ pk: "PLAYER#u1", sk: `PLAY#${res.body.playId}` });
   });
 
-  it("with the pool spent: 409, closed, and no play", async () => {
+  it("with the pool spent: 409, closed, no play, and none of the day's plays used", async () => {
     const res = await call({ pool: GAME_POOL_MICROS }, "POST /game/plays");
     expect(res).toMatchObject({ status: 409, body: { error: CLOSED } });
     expect(sent(res.send, PutCommand)).toEqual([]);
+    expect(sent(res.send, UpdateCommand)).toEqual([]);
   });
 
   it("a fourth play today: 409", async () => {
@@ -159,11 +167,26 @@ describe("POST /game/plays/{playId}/actions", () => {
     expect(poolSpends(res.send)).toEqual([]);
   });
 
-  it("with the pool spent the reply is the closed line, without a call", async () => {
+  it("with the pool already spent: 409, closed, and the play is left as it was", async () => {
     const stream = modelSays("anything");
     const res = await call({ pool: GAME_POOL_MICROS }, ACT, askMara);
+    expect(res).toMatchObject({ status: 409, body: { error: CLOSED } });
+    expect(stream).not.toHaveBeenCalled();
+    expect(saves(res.send)).toEqual([]);
+  });
+
+  it("a pool that runs out between the checks gives the closed line, without a call", async () => {
+    const stream = modelSays("anything");
+    const res = await call({ pool: [0, GAME_POOL_MICROS] }, ACT, askMara);
     expect(stream).not.toHaveBeenCalled();
     expect(res.body.reply.text).toBe(CLOSED);
+  });
+
+  it("a question landing on midnight is still answered, and the case card's truth comes with it", async () => {
+    const res = await call({ play: { ...newPlay(c), clock: 1430 } }, ACT, askMara);
+    expect(res.body.reply).toEqual({ from: "mara", text: FAKE_REPLY });
+    expect(res.body.view).toMatchObject({ clock: 1440, status: "closed", truth: { culprit: "pell" } });
+    expect(res.body.effect.note).toBe("Midnight. The case is closed.");
   });
 
   it("a silent action makes no call and has no reply", async () => {
@@ -179,6 +202,12 @@ describe("POST /game/plays/{playId}/actions", () => {
     const res = await call({ stale: true }, ACT, askMara);
     expect(res).toMatchObject({ status: 409, body: { error: "This case moved on in another tab. Reload to continue." } });
     expect(poolSpends(res.send)).toHaveLength(1);
+  });
+
+  it("a pool write that fails doesn't hide the save's own error", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await call({ stale: true, poolWriteFails: true }, ACT, askMara);
+    expect(res.status).toBe(409);
   });
 
   it("another user's play: 404", async () => {

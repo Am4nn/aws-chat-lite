@@ -13,7 +13,7 @@ export type Clue = {
   unlockedBy?: { present: ClueId; to: ResidentId } | { claimBroken: string };
 };
 
-type Claim ={ id: string; text: string; isLie: boolean; brokenBy: ClueId[] };
+type Claim = { id: string; text: string; isLie: boolean; brokenBy: ClueId[] };
 
 export type Resident = {
   id: ResidentId;
