@@ -39,12 +39,13 @@ export function publicCase(c: CaseFile): CasePublic {
   };
 }
 
+/** Ids the case no longer has are dropped, so a play saved before a clue or link was renamed still loads. */
 export function toView(c: CaseFile, playId: string, s: PlayState): PlayView {
   const talkedTo = c.residents.filter((r) => s.transcript[r.id]);
   return {
     playId, clock: s.clock, status: s.status,
-    found: s.found.map((id) => c.clues.find((k) => k.id === id)!),
-    deductions: s.deductions.map((id) => asWritten(c.links.find((l) => l.id === id)!)),
+    found: s.found.flatMap((id) => c.clues.filter((k) => k.id === id)),
+    deductions: s.deductions.flatMap((id) => c.links.filter((l) => l.id === id).map(asWritten)),
     broken: s.broken, cold: s.cold,
     claims: Object.fromEntries(talkedTo.map((r) => [r.id, r.claims.map(({ id, text }) => ({ id, text }))])),
     transcript: s.transcript, accusations: s.accusations,

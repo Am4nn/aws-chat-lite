@@ -35,6 +35,12 @@ describe("toView", () => {
     expect(deductions).toEqual([{ id, clues, text }]);
   });
 
+  it("a play saved before a clue or link was renamed still shows, without the ids the case no longer has", () => {
+    const view = toView(c, "p1", { ...open(), found: ["phone", "old-clue"], deductions: ["d-gone", "d-debt"] });
+    expect(view.found).toEqual([clue("phone")]);
+    expect(view.deductions.map((d) => d.id)).toEqual(["d-debt"]);
+  });
+
   it("claims are those of residents talked to, text and id only", () => {
     const { claims } = toView(c, "p1", open());
     expect(claims).toEqual({ mara: resident("mara").claims.map(({ id, text }) => ({ id, text })) });
