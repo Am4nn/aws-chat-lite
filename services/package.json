@@ -38,6 +38,6 @@
     "@types/aws-lambda": "^8",
     "@types/web-push": "^3.6.4",
     "@types/ws": "^8",
-    "ws": "^8"
+    "ws": "^8.23.2"
   }
 }
