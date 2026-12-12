@@ -10,14 +10,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/client-cognito-identity-provider": "^3.1163.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1187.0",
     "@smithy/eventstream-codec": "^4.5.2",
     "@smithy/util-utf8": "^4.5.2",
     "cmdk": "^1.1.1",
     "geist": "^1.9.2",
-    "lucide-react": "^1.71.0",
+    "lucide-react": "^1.89.0",
     "motion": "^14.12.0",
-    "next": "16.4.5",
+    "next": "16.5.1",
     "react": "^19",
     "react-dom": "^19",
     "react-markdown": "^10.1.0",
@@ -26,16 +26,16 @@
     "server-only": "^0.0.1"
   },
   "devDependencies": {
-    "@opennextjs/aws": "^4.1.15",
+    "@opennextjs/aws": "^4.2.2",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
-    "@types/react": "^19",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19",
-    "@typescript-eslint/parser": "^8.72.2",
+    "@typescript-eslint/parser": "^8.75.0",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "jsdom": "^31.0.0",
+    "jsdom": "^31.0.1",
     "tailwindcss": "^4.3.5"
   }
 }
